@@ -1,0 +1,24 @@
+# Supabase pausa los proyectos gratuitos tras una semana sin uso.
+# Esta consulta cada 3 días mantiene el proyecto activo aunque nadie entre a la página,
+# y falla (GitHub avisa por correo) si el proyecto ya está en pausa.
+name: Mantener activo Supabase
+on:
+  schedule:
+    - cron: "17 13 */3 * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consultar la base de datos
+        run: |
+          code=$(curl -s -m 30 -o /dev/null -w "%{http_code}" \
+            "https://aepiqogklpqkfjicwqlx.supabase.co/rest/v1/reporte?select=id&limit=1" \
+            -H "apikey: sb_publishable_OFn3e7Hc6i7_1m0j7KVPIA_EA9cEIY6") || code=000
+          echo "Respuesta: $code"
+          # 401 es lo esperado sin sesión: la base respondió. 000 o 5xx: en pausa o caído.
+          if [ "$code" = "000" ] || [ "${code:0:1}" = "5" ]; then
+            echo "::error::Supabase no responde. Reactívalo en supabase.com → proyecto → Restore project."
+            exit 1
+          fi
