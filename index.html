@@ -1285,6 +1285,10 @@ function applyStage(){
   data={generado:new Date().toISOString(),fecha:m?m[1]:new Date().toISOString().slice(0,10),reporte:stage.archivo,
     cursos:[...stage.cursos.map(c=>({...c,duracion:c.duracion===''||c.duracion==null?'':+c.duracion})),...keep]};
   stage=null;saveDraft();buildRows();toast('Reporte aplicado. Revisa los datos y publícalos cuando estén listos.');render()}
+const NET_MSG='No se pudo conectar con el servicio de datos. Si pasó más de una semana sin uso, Supabase lo pone en pausa: un administrador debe reactivarlo en su panel (Restore project). Intenta de nuevo en unos minutos.';
+const isNet=e=>!!e&&(/failed to fetch|networkerror|load failed|timeout|fetch/i.test(e.message||String(e))||e.name==='TypeError'||e.status===0);
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+function offline(){me=null;admin=false;locked=true;gateMode='error';gateInfo=NET_MSG;render()}
 const stepMsg=(id,t,tone)=>{const el=$(id);el.textContent=t;el.className='step-msg'+(tone?' '+tone:'')};
 async function doPublish(){
   const btn=$('#pubBtn');btn.disabled=true;btn.textContent='Publicando…';
@@ -1301,12 +1305,13 @@ function renderGate(){
   f.hidden=gateMode!=='login';m.hidden=gateMode==='login';
   if(gateMode==='sent')m.innerHTML=`<p><b>Revisa tu correo.</b> Enviamos un enlace de acceso a <b>${esc(gateInfo)}</b>. Ábrelo desde este equipo; si no llega en unos minutos, busca en correo no deseado.</p><button class="btn secondary" data-act="gate-back">Usar otro correo</button>`;
   else if(gateMode==='denied')m.innerHTML=`<p><b>Tu correo ${esc(gateInfo)} no tiene acceso.</b> Pide a un administrador de la Gerencia de Operaciones Lado Aire que te agregue.</p><button class="btn secondary" data-act="lock">Usar otro correo</button>`;
-  else if(gateMode==='error')m.innerHTML=`<p><b>No se pudo entrar.</b> ${esc(gateInfo)}</p><button class="btn secondary" data-act="gate-back">Intentar de nuevo</button>`;
+  else if(gateMode==='error')m.innerHTML=`<p><b>No se pudo entrar.</b> ${esc(gateInfo)}</p><button class="btn secondary" data-act="${gateInfo===NET_MSG?'retry':'gate-back'}">Intentar de nuevo</button>`;
   if(gateMode==='login')setTimeout(()=>{if(locked&&document.activeElement===document.body)$('#gateEmail').focus()},0)}
 async function afterAuth(session){
   if(!session){me=null;admin=false;locked=true;data=pubData=null;ALL=[];if(gateMode!=='error'&&gateMode!=='sent')gateMode='login';render();return}
   const email=(session.user.email||'').toLowerCase();
-  const {data:p,error}=await sb.from('perfiles').select('email,nombre,rol').eq('email',email).maybeSingle();
+  let p,error;try{({data:p,error}=await withTimeout(sb.from('perfiles').select('email,nombre,rol').eq('email',email).maybeSingle(),12000))}catch(e){error=e}
+  if(error&&isNet(error)){offline();return}
   if(error||!p){me=null;admin=false;locked=true;gateMode=error?'error':'denied';gateInfo=error?error.message:email;render();return}
   me=p;admin=p.rol==='admin';
   const {data:row,error:e2}=await sb.from('reporte').select('datos,generado,actualizado_por').eq('id',1).maybeSingle();
@@ -1384,6 +1389,7 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.act;
   if(a==='more'){lim[b.dataset.t]+=300;b.dataset.t==='panel'?renderDrawer():rerender()}
   else if(a==='close-dr')closeDrill();
+  else if(a==='retry')location.reload();
   else if(a==='gate-back'){gateMode='login';renderGate();$('#gateEmail').focus()}
   else if(a==='publish')doPublish();
   else if(a==='rm-user')rmUser(b.dataset.e);
@@ -1423,9 +1429,9 @@ $('#gateForm').addEventListener('submit',async e=>{e.preventDefault();const inp=
   $('#gateErr').textContent='';inp.removeAttribute('aria-invalid');
   if(!email.endsWith(DOMAIN)){$('#gateErr').textContent='Usa tu correo '+DOMAIN+'.';inp.setAttribute('aria-invalid','true');inp.focus();return}
   btn.disabled=true;btn.textContent='Enviando…';
-  const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
+  let error;try{({error}=await withTimeout(sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}}),15000))}catch(e){error=e}
   btn.disabled=false;btn.textContent='Enviarme el enlace de acceso';
-  if(error){const m=/autoriz|not allowed|hook|403/i.test(error.message)?'Este correo no está autorizado. Pide acceso a un administrador.':/rate|seconds|too many/i.test(error.message)?'Se enviaron demasiados correos. Espera unos minutos e inténtalo de nuevo.':error.message;
+  if(error){const m=isNet(error)?NET_MSG:/autoriz|not allowed|hook|403/i.test(error.message)?'Este correo no está autorizado. Pide acceso a un administrador.':/rate|seconds|too many/i.test(error.message)?'Se enviaron demasiados correos. Espera unos minutos e inténtalo de nuevo.':error.message;
     $('#gateErr').textContent=m;inp.setAttribute('aria-invalid','true');return}
   gateMode='sent';gateInfo=email;renderGate()});
 $('#userForm').addEventListener('submit',e=>{e.preventDefault();addUser()});
@@ -1441,8 +1447,10 @@ window.addEventListener('hashchange',route);
 /* ---------- arranque ---------- */
 (async()=>{
   const h0=location.hash,urlErr=/error_description=([^&]+)/.exec(h0);
+  if(typeof supabase==='undefined'){gateMode='error';gateInfo='No se pudo cargar el componente de acceso. Revisa tu conexión o si la red bloquea cdn.jsdelivr.net, y recarga la página.';render();return}
   sb=supabase.createClient(SB_URL,SB_KEY,{auth:{flowType:'implicit',detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
-  const {data:{session}}=await sb.auth.getSession();
+  let session=null;
+  try{({data:{session}}=await withTimeout(sb.auth.getSession(),10000))}catch(e){offline();return}
   // el enlace del correo llega con #access_token=… o #error=…; se limpia antes de leer la pestaña
   if(/access_token|error_description|error=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
   if(urlErr&&!session){gateMode='error';gateInfo=decodeURIComponent(urlErr[1].replace(/\+/g,' '))+'. Pide un enlace nuevo.'}
