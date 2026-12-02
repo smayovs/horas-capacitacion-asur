@@ -1,6 +1,6 @@
 // Cursos (catálogo) y Aprobación (flujo del procedimiento de aprobación y publicación)
-import { $, $$, esc, fN, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, areaNombre, areaDeCodigo, splitCodigo, xlsxDownload, norm, col, hoy } from './util.js';
-import { S, store, esAdmin, enAlcance, puedeEditarCurso, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, estadoFila, EST, nombreCompleto } from './datos.js';
+import { $, $$, esc, fN, fH, pl, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, areaNombre, areaDeCodigo, splitCodigo, xlsxDownload, norm, col, hoy } from './util.js';
+import { S, store, esAdmin, enAlcance, puedeEditarCurso, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, estadoFila, EST, nombreCompleto, cbCatalogo } from './datos.js';
 import { rerender } from './m-inicio.js';
 
 export const FLUJO = ['Borrador', 'En revisión', 'Devuelto', 'Aprobado', 'Publicado'];
@@ -24,7 +24,7 @@ export const destinatarios = c => (c.puestos || []).length ? S.personas.filter(p
 export function cursos(el) {
   const puedeCrear = esAdmin() || ['gerente', 'experto'].includes(S.me.rol);
   el.innerHTML = `<div class="page-title"><div><h2>Cursos</h2><p class="lead">Catálogo de cursos: estado en Coursebox, avance del flujo de aprobación, a quién van dirigidos y quiénes están inscritos. Pulsa un curso para ver y editar su detalle.</p></div>
-    <div class="actions" style="margin:0">${puedeCrear ? '<button class="btn" id="nuevo">Nuevo curso</button>' : ''}<button class="btn secondary" id="xls">Descargar matriz</button></div></div>
+    <div class="actions" style="margin:0">${puedeCrear ? '<button class="btn" id="nuevo">Nuevo curso</button>' : ''}${esAdmin() ? '<button class="btn secondary" id="cbComp">Comparar con Coursebox</button>' : ''}<button class="btn secondary" id="xls">Descargar matriz</button></div></div>
     ${puedeCrear ? `<div class="quick-bar"><label class="switch"><input type="checkbox" id="rapida" ${F.rapida ? 'checked' : ''}><span></span>Edición rápida</label><span class="hint">${F.rapida ? (esAdmin() ? 'Cambia el estado en Coursebox y las horas directo en la tabla; se guarda al instante y queda en el historial del curso.' : 'Cambia las horas de tus cursos directo en la tabla. El estado en Coursebox lo cambia el Administrador.') : 'Actívala para cambiar estado en Coursebox y horas sin abrir cada curso.'}</span>
       <span class="bulk" id="bulk" hidden><b id="nsel">0</b> seleccionados · Cambiar estado a ${ESTADOS.map(e => `<button class="btn secondary s" data-bulk="${e}">${e}</button>`).join('')}</span></div>` : ''}
     <div id="sinCat"></div>
@@ -80,6 +80,7 @@ export function cursos(el) {
   bind('q', 'q'); bind('fa', 'area'); bind('fe', 'estado'); bind('ff', 'flujo'); bind('ft', 'tipo');
   if ($('#nuevo')) $('#nuevo').onclick = () => abrirCurso(null);
   $('#xls').onclick = exportarMatriz;
+  if ($('#cbComp')) $('#cbComp').onclick = compararCoursebox;
   if (esAdmin() && IX.sinCatalogo.length) {
     $('#sinCat').innerHTML = `<details class="box msg warn"><summary>${IX.sinCatalogo.length} cursos del reporte de Coursebox no están en el catálogo</summary>
       <ul class="list-plain">${IX.sinCatalogo.map((s, i) => `<li><span><span class="code">${esc(s.codigo || 'sin código')}</span>${esc(s.nombre)} · ${fN(s.filas)} inscritos</span><button class="btn secondary s" data-add="${i}">Agregar al catálogo</button></li>`).join('')}</ul></details>`;
@@ -352,4 +353,105 @@ function exportarMatriz() {
     ['', '', '', '', '', '', '', '', ...puestos.map(p => p.grupo)],
     ['Cursos', 'Tipo', 'Estado', 'Flujo', 'Duración (Hrs)', 'Ficha Técnica', 'Inscritos', 'Terminados', ...puestos.map(p => p.puesto)],
     ...cs.map(c => { const r = resumenCurso(c); return [`${c.codigo} ${c.nombre}`.trim(), c.tipo, c.estado, c.flujo || 'Borrador', c.duracion ?? '', tieneFicha(c) ? 'Si' : 'No', r.inscritos, r.terminados, ...puestos.map(p => (c.puestos || []).includes(p.puesto) ? 'X' : '')]; })] });
+}
+
+// ---------- comparar el catálogo con Coursebox (API, solo lectura en Coursebox; los cambios se guardan solo en el portal) ----------
+// Estado: published + acceso public → Público; published con otro acceso → Restringido; sin publicar → Borrador.
+const estadoCB = x => x.publicado !== 'published' ? 'Borrador' : x.acceso === 'public' ? 'Público' : 'Restringido';
+const numH = v => v === '' || v == null || isNaN(+v) ? null : +v;
+// si Coursebox no trae horas no se marca diferencia (no se borra el dato del portal)
+const mismasHoras = (a, b) => { a = numH(a); b = numH(b); return b == null || (a != null && Math.abs(a - b) < 0.01); };
+let CB = null; // última consulta
+
+function cruzar(cb) {
+  const porCod = new Map(S.cursos.filter(c => c.codigo).map(c => [c.codigo.toUpperCase(), c])), porNom = new Map(S.cursos.map(c => [norm(c.nombre), c]));
+  const porCb = new Map(S.cursos.filter(c => c.cbId).map(c => [c.cbId, c]));
+  const usados = new Set(), pares = [], soloCB = [];
+  for (const x of cb.cursos) {
+    const sp = splitCodigo(x.nombre);
+    const c = porCb.get(x.id) || (sp.codigo && !/-X+$/.test(sp.codigo) && porCod.get(sp.codigo)) || porNom.get(norm(sp.nombre)) || porNom.get(norm(x.nombre));
+    const cx = { ...x, codigo: sp.codigo, nombreCorto: sp.nombre || x.nombre, estado: estadoCB(x) };
+    if (c && !usados.has(c.id)) { usados.add(c.id); pares.push({ c, x: cx, difEstado: c.estado !== cx.estado, difHoras: !mismasHoras(c.duracion, cx.horas) }); }
+    else soloCB.push(cx);
+  }
+  const soloCat = S.cursos.filter(c => !usados.has(c.id));
+  return { pares, dif: pares.filter(p => p.difEstado || p.difHoras), iguales: pares.filter(p => !p.difEstado && !p.difHoras), soloCB, soloCatActivos: soloCat.filter(c => c.estado !== 'Borrador'), soloCatBorrador: soloCat.filter(c => c.estado === 'Borrador') };
+}
+
+async function compararCoursebox() {
+  openDrawer('Comparar con Coursebox', 'Consultando Coursebox…', '<p class="muted">Leyendo el catálogo de Coursebox. Puede tardar unos segundos.</p>');
+  try { CB = await cbCatalogo(); } catch (e) {
+    $('#dr-sub').textContent = 'No se pudo consultar';
+    $('#dr-body').innerHTML = `<p class="msg bad">${esc(e.message)}</p><p class="hint">La consulta usa la función <code>coursebox-lectura</code> de Supabase con la cuenta de Coursebox guardada en sus secrets.</p>`; return;
+  }
+  pintarComparacion();
+}
+
+function pintarComparacion() {
+  const R = cruzar(CB), parcial = CB.variante === '{"my":true}';
+  const hEst = (a, b) => `${estadoBadge(a)} → ${estadoBadge(b)}`;
+  const hHoras = (a, b) => `${a == null || a === '' ? '—' : fH(a)} → ${b == null ? '—' : fH(b)} h`;
+  openDrawer('Comparar con Coursebox', `${pl(CB.total, 'curso', 'cursos')} en Coursebox${CB.paginacion && CB.paginacion !== 'una sola página' ? ' (' + esc(CB.paginacion) + ')' : ''} · consultado ${new Date(CB.consultado).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}`, `
+    ${parcial ? '<p class="msg warn">Coursebox solo devolvió los cursos en los que participa la cuenta de la integración. Los cursos “solo en el catálogo” pueden existir en Coursebox de todos modos.</p>' : ''}
+    ${!parcial && CB.paginacion === 'una sola página' && CB.total > 0 && CB.total % 10 === 0 ? `<p class="msg warn">Coursebox devolvió exactamente ${fN(CB.total)} cursos y no aceptó pedir más páginas: puede que falten cursos. Los “solo en el catálogo” podrían existir allá.</p>` : ''}
+    <p class="msg">${pl(R.iguales.length, 'curso coincide', 'cursos coinciden')} · <b>${pl(R.dif.length, 'con diferencias', 'con diferencias')}</b> · ${pl(R.soloCB.length, 'solo en Coursebox', 'solo en Coursebox')} · ${pl(R.soloCatActivos.length, 'activo solo en el catálogo', 'activos solo en el catálogo')}</p>
+    <p class="hint">Nada de esto cambia Coursebox: “Usar dato de Coursebox” solo actualiza el catálogo del portal y lo deja en el historial del curso.</p>
+    <div class="sec"><h3>Diferencias</h3>${R.dif.length > 1 ? '<div class="actions" style="margin:0 0 10px"><button class="btn secondary s" id="cbTodas">Usar Coursebox en todas</button></div>' : ''}<div id="cbDif"></div></div>
+    <div class="sec"><h3>Solo en Coursebox</h3><div id="cbSolo"></div></div>
+    <div class="sec"><h3>Activos solo en el catálogo</h3><p class="hint">Marcados como Público o Restringido en el portal, pero no se encontraron en Coursebox${R.soloCatBorrador.length ? ` (además hay ${pl(R.soloCatBorrador.length, 'borrador', 'borradores')}, lo normal es que aún no existan allá)` : ''}.</p><div id="cbCat"></div></div>
+    <div class="sec"><h3>Coinciden</h3><details class="box"><summary>${pl(R.iguales.length, 'curso', 'cursos')} con el mismo estado y horas</summary><div id="cbIg"></div></details></div>`, b => {
+    table($('#cbDif', b), R.dif, [
+      { k: 'nom', l: 'Curso', v: p => p.c.codigo || p.c.nombre, html: p => `<span class="code">${esc(p.c.codigo)}</span>${esc(p.c.nombre)}` },
+      { k: 'est', l: 'Estado (portal → Coursebox)', v: p => p.difEstado ? 0 : 1, html: p => p.difEstado ? hEst(p.c.estado, p.x.estado) : '<span class="muted">igual</span>' },
+      { k: 'hrs', l: 'Horas (portal → Coursebox)', v: p => p.difHoras ? 0 : 1, html: p => p.difHoras ? hHoras(p.c.duracion, p.x.horas) : '<span class="muted">igual</span>' },
+      { k: 'ins', l: 'Inscritos', num: true, v: p => p.x.inscritos ?? -1, html: p => p.x.inscritos == null ? '—' : fN(p.x.inscritos) },
+      { k: 'acc', l: '', html: p => `<button class="btn secondary s" data-usar="${esc(p.c.id)}">Usar dato de Coursebox</button>` },
+    ], { empty: 'Sin diferencias de estado ni horas.' });
+    table($('#cbSolo', b), R.soloCB, [
+      { k: 'nom', l: 'Curso en Coursebox', v: x => x.nombre, html: x => `<span class="code">${esc(x.codigo || 'sin código')}</span>${esc(x.nombreCorto)}` },
+      { k: 'est', l: 'Estado', v: x => x.estado, html: x => estadoBadge(x.estado) },
+      { k: 'hrs', l: 'Horas', num: true, v: x => x.horas ?? -1, html: x => x.horas == null ? '—' : fH(x.horas) },
+      { k: 'ins', l: 'Inscritos', num: true, v: x => x.inscritos ?? -1, html: x => x.inscritos == null ? '—' : fN(x.inscritos) },
+      { k: 'acc', l: '', html: x => `<button class="btn secondary s" data-agregar="${esc(x.id)}">Agregar al catálogo</button>` },
+    ], { empty: 'Todos los cursos de Coursebox están en el catálogo.' });
+    table($('#cbCat', b), R.soloCatActivos, [
+      { k: 'nom', l: 'Curso del catálogo', v: c => c.codigo || c.nombre, html: c => `<span class="code">${esc(c.codigo)}</span>${esc(c.nombre)}` },
+      { k: 'est', l: 'Estado en el portal', v: c => c.estado, html: c => estadoBadge(c.estado) },
+    ], { empty: 'Ninguno.' });
+    table($('#cbIg', b), R.iguales, [
+      { k: 'nom', l: 'Curso', v: p => p.c.codigo || p.c.nombre, html: p => `<span class="code">${esc(p.c.codigo)}</span>${esc(p.c.nombre)}` },
+      { k: 'est', l: 'Estado', v: p => p.c.estado, html: p => estadoBadge(p.c.estado) },
+      { k: 'ins', l: 'Inscritos en Coursebox', num: true, v: p => p.x.inscritos ?? -1, html: p => p.x.inscritos == null ? '—' : fN(p.x.inscritos) },
+    ]);
+    b.addEventListener('click', async e => {
+      const u = e.target.closest('[data-usar]'), ag = e.target.closest('[data-agregar]'), todas = e.target.closest('#cbTodas');
+      if (u) { u.disabled = true; await usarCoursebox(R.dif.filter(p => p.c.id === u.dataset.usar)); }
+      else if (todas) { if (!confirm(`¿Actualizar ${pl(R.dif.length, 'curso', 'cursos')} del catálogo con el estado y las horas de Coursebox? Queda en el historial de cada curso.`)) return; todas.disabled = true; await usarCoursebox(R.dif); }
+      else if (ag) { ag.disabled = true; const x = R.soloCB.find(y => y.id === ag.dataset.agregar);
+        const c = nuevoCurso({ id: cursoId(x.codigo, x.nombreCorto), codigo: x.codigo, nombre: x.nombreCorto, area: areaDeCodigo(x.codigo), estado: x.estado, flujo: x.estado === 'Borrador' ? 'Borrador' : 'Publicado', duracion: x.horas, cbId: x.id });
+        if (S.cursos.some(y => y.id === c.id)) { toast('Ya hay un curso con ese código en el catálogo.', true); ag.disabled = false; return; }
+        if (await guardar(c, 'Agregado al catálogo desde Coursebox', {}, true)) pintarComparacion(); else ag.disabled = false; }
+    });
+  });
+}
+
+// copia estado y horas de Coursebox al catálogo del portal (no toca Coursebox)
+async function usarCoursebox(lista) {
+  const ahora = new Date().toISOString();
+  const out = lista.map(({ c: c0, x, difEstado, difHoras }) => {
+    const c = JSON.parse(JSON.stringify(c0)), cambios = [];
+    if (difEstado) { cambios.push(`estado ${c.estado} → ${x.estado}`); c.estado = x.estado;
+      if (x.estado === 'Borrador' && c.flujo === 'Publicado') c.flujo = 'Borrador';
+      if (x.estado !== 'Borrador' && c.flujo !== 'Publicado') { c.flujo = 'Publicado'; c.publicado = c.publicado || hoy(); } }
+    if (difHoras) { cambios.push(`horas ${c.duracion ?? '—'} → ${x.horas == null ? '—' : fH(x.horas)}`); c.duracion = x.horas; }
+    c.cbId = x.id;
+    c.historial = [...(c.historial || []), { fecha: ahora, por: S.me.email, nombre: S.me.nombre || '', accion: 'Sincronizado con Coursebox: ' + cambios.join(', ') }];
+    return c;
+  });
+  try {
+    await store.saveMany('gc_cursos', out);
+    out.forEach(c => { const i = S.cursos.findIndex(y => y.id === c.id); S.cursos[i] = c; }); indexar();
+    toast(out.length === 1 ? `${out[0].codigo || out[0].nombre}: actualizado con Coursebox.` : `${out.length} cursos actualizados con Coursebox.`);
+    rerender(); pintarComparacion();
+  } catch (e) { toast('No se pudo guardar: ' + e.message, true); }
 }

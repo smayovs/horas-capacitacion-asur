@@ -125,6 +125,23 @@ export async function cargarTodo() {
   indexar();
 }
 
+// ---------- Coursebox: catálogo por la API (función coursebox-lectura, solo lectura, solo admin) ----------
+export async function cbCatalogo() {
+  if (DEMO) return demoCatalogo();
+  const { data, error } = await sb.functions.invoke('coursebox-lectura', { body: { accion: 'catalogo' } });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch { /* sin cuerpo */ } throw new Error(m); }
+  if (!data?.ok) throw new Error(data?.error || 'Coursebox no devolvió el catálogo.');
+  return data;
+}
+// demostración: el catálogo local con algunas diferencias, para ver cómo se muestra
+function demoCatalogo() {
+  const cs = S.cursos.slice(0, 12).map((c, i) => ({ id: 'demo-' + i, nombre: `${c.codigo ? c.codigo + '/0 ' : ''}${c.nombre}`,
+    publicado: i === 1 ? 'draft' : 'published', acceso: i === 2 ? 'private' : 'public', oculto: false, eliminado: false,
+    inscritos: 10 + i * 7, horas: i === 3 ? (+c.duracion || 0) + 1 : c.duracion, creado: null, actualizado: null }));
+  cs.push({ id: 'demo-nuevo', nombre: 'CUN-OPS-99/0 Curso que solo existe en Coursebox', publicado: 'published', acceso: 'public', oculto: false, eliminado: false, inscritos: 4, horas: 2 });
+  return { ok: true, variante: '{"my":false}', total: cs.length, cursos: cs, consultado: new Date().toISOString() };
+}
+
 // ---------- cursos: id estable ----------
 export function cursoId(codigo, nombre) {
   if (codigo && !/-X+$/i.test(codigo)) return codigo.toUpperCase();
