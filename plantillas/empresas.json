@@ -1,0 +1,714 @@
+[
+{
+"empresa": "A&P International Services",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "ACSY Cargo México España",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Administración de Servicios Aeronáuticos Corporativos",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "ADRX",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "ADUANA – Agencia Nacional de Aduanas de México",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "Aer Lingus",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Aerocharter",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Aerococina",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Aeroimagen M&M",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Aerolíneas Argentinas",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Aeroméxico / Aeroméxico Connect",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Aeronaves TSM",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Aeroworks",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "AFAC – Agencia Federal de Aviación Civil",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "AGN Aviation Services",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Air Canada",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Air Caraibes",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Air Europa",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Air France",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Air Portugal",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Air Transat",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Alaska",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Alave Soluciones Aéreas",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Allegiant Air",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "ALMS Aircraft Line Maintenance Support",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Alvillar Construcción",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "American Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Amerimed",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "AMIA",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Arajet",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Arenosos Opciones en Construcción",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "ASA – Aeropuertos y Servicios Auxiliares",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "Aseo, Mantenimiento y Algo Mas",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Asesoría y Servicios Ambientales",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "ASIRU",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Audio Video & Control",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Aveespress",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Aviación Certificada Estratégica",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Avianca / Avianca Costa Rica",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Aviation Support",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Avión Representaciones Y Servicios",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Avlite Cargo Logistics Internacional",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "AX Transporter",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Barreto Servicios Profesionales",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Beumer de México",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "BGS Cargo",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Breeze Airways",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "British Airways",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Cargo Service Center de México",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Central de Alarmas Adler",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Centro de Servicio Avemex",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "CNI – Centro Nacional de Inteligencia",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "Comfort Servicios Aéreos",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Comsa Mexicana",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Condor",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Construcción y Administración Integral (Cadinsa)",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Constructora y Edificadora Palomba Lanz",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Consultoría en Servicios y Proyectos Eléctricos (Cospesa)",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Control Eléctrico e Instrumentación del Caribe (CWE Tecnología)",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Conviasa",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Copa Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Corporativo de Servicios Especiales de Vigilancia y Seguridad Privada Serviseg",
+"grupo": "Empresas de Seguridad"
+},
+{
+"empresa": "CYVSA Mantenimiento",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Daikin Airconditioning México",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Delta Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Discot",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Distribuidora de Suministros Internacional (DISISA)",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "DyT Maintenance Support Team",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Eagle Aviation Services",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Edelweiss",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Estafeta Carga Aérea",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Eurowings Discover",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Evelop (Iberojet)",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "FGR – Fiscalía General de la República",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "Flair Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Formación personalizada en vigilancia",
+"grupo": "Empresas de Seguridad"
+},
+{
+"empresa": "Frontier",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Gate Gourmet & Maasa México",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "GDL Ground Handling",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Ginsatec",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Global Crossing Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Gloria Luz Sánchez García",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "GN – Guardia Nacional, Batallón de Coordinación Estatal Q. Roo (Destacamento aeropuerto)",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "GN – Guardia Nacional, Estación Aeropuerto",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "GOL Linhas Aéreas",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Ground Control México",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Grupo Constructor el Sol de Teotihuacán",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Hayashi Company",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "HM Mantenimiento Total",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Inflight Service México",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Ingeniería APR",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Ingeniería Mexicana Integral",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "INM – Instituto Nacional de Migración",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "Insignia Aviación",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Instalaciones Eléctricas y Mantenimiento Castillo",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Integradores de Carga Aérea",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "International Aviation Cargo Management Inc",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "International Corporate & Cargo Services",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "International Ground Service",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Island Aviation Service",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "J&C Technology",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "JC del Caribe",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Jet Blue Airways",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Jet Cabo",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Jet Planes",
+"grupo": "Por definir"
+},
+{
+"empresa": "Johnson Controls Be Operations México",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Kariba Soluciones Profesionales",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Kaua Transportes Aéreos",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "KLM Cia. Real Holandesa de Aviación",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "LATAM Chile / LATAM Perú",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Line Maintenance Services & Aircraft Engineering",
+"grupo": "Empresas de Seguridad"
+},
+{
+"empresa": "Lot Polish",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Lyrba",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Manny Handling Support",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Mantenimiento Para Equipos de Aviación",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Matbra Construcción y Supervisión",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "MC Consorcio de Ingeniería",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Menzies Aviation México",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Mr. Viveros Tulipanes",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Neos",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Nucleum",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Ocram Seyer",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Operadora Turística Dara GL",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Orbest (Iberojet)",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Orión Soporte y Servicios Complementarios de Aviación",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Passenger Handling Services",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Perpro Construcciones",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Phoenix Operations Services",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Pice Ingenieria y Mantenimiento",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Porter Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Precisión Analítica Integral (Cauda)",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Primeflight Aviation Services México",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Private Real Security",
+"grupo": "Empresas de Seguridad"
+},
+{
+"empresa": "Profesionales de Limpieza",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Promotora de Construcciones y Servicios Integrales del KM 50 (PCSI)",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Proserven Ingenieros",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Provary",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "RO & LA Private Security Services",
+"grupo": "Empresas de Seguridad"
+},
+{
+"empresa": "SADER – Secretaría de Agricultura y Desarrollo Rural",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "Safe & Clean del Caribe",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Saltillo Aircraft Maintenance",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "SAMSA Mantenimiento",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "San Lucas CD",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Sanidad Internacional – Secretaría de Salud",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "Savavi Ingeniería Integral",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Securitas Transport Aviation Mexico",
+"grupo": "Empresas de Seguridad"
+},
+{
+"empresa": "SENEAM – Servicios a la Navegación en el Espacio Aéreo Mexicano",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "Servicios de Apoyo en Tierra Integrales",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Servicios de Limpieza y Mantenimiento Especializados Apex",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Servicios y Proyectos de Ingeniería Global (Global Systems)",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "SICT – Centro SICT Quintana Roo",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "SKY Airlines Perú",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Southwest Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Spirit Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "SRE – Secretaría de Relaciones Exteriores",
+"grupo": "Autoridades y Dependencias"
+},
+{
+"empresa": "Sun Country Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Tcys Edificaciones",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Tecnología en Seguridad Privada, SSIA Q. Roo",
+"grupo": "Empresas de Seguridad"
+},
+{
+"empresa": "Telsa Comunicaciones",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Terminix International",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "TILC",
+"grupo": "Empresas de Seguridad"
+},
+{
+"empresa": "TK Elevadores México",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Trans-Mir",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "Transportes aéreos ejecutivos Xomex",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Tropic Air",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "TUI Airways Thomson / TUI Nederland / TUI Fly Nordic",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Turkish Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "United Airlines",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Vanderlande Industries",
+"grupo": "Proveedores del Aeropuerto"
+},
+{
+"empresa": "Virgin Atlantic Airways",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Viva",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Vizprotec Corporativo",
+"grupo": "Empresas de Seguridad"
+},
+{
+"empresa": "Volaris / Volaris Costa Rica / Volaris El Salvador",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "WestJet",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Wingo",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "World Fuel Services México",
+"grupo": "Servicios Complementarios"
+},
+{
+"empresa": "World2Fly",
+"grupo": "Aerolíneas"
+},
+{
+"empresa": "Xaman Ingenieria",
+"grupo": "Proveedores del Aeropuerto"
+}
+]

@@ -1,0 +1,207 @@
+// Configuración (solo Administrador): fuentes de datos, datos generales, áreas y puestos, fichas, correos, usuarios, permisos y respaldo
+import { $, $$, esc, fN, fDate, toast, dropHTML, dropZone, readText, download, hoy, AREAS_DEF, setAreas, areaNombre, fileToDataURL, col, norm } from './util.js';
+import { S, DEMO, store, general, GENERAL_DEF, indexar, parseReporte } from './datos.js';
+import { rerender, importarMatriz, importarUsuarios } from './m-inicio.js';
+import { DEFAULTS as FICHA_DEF, EXCLUIR_DEF } from './m-fichas.js';
+import { CORREO_DEF, CONTACTOS_DEF } from './m-correos.js';
+import usuarios, { permisosUI } from './m-usuarios.js';
+
+const SECCIONES = [
+  ['fuentes', 'Fuentes de datos', 'Matriz, usuarios y reporte de Coursebox'],
+  ['general', 'General', 'Nombre de la gerencia, plataforma y grupo ASUR'],
+  ['catalogo', 'Áreas y puestos', 'Áreas de los cursos y a quién van dirigidos'],
+  ['fichas', 'Fichas técnicas', 'Valores por defecto y temario'],
+  ['correos', 'Correos', 'Logos, colores, pie y contactos'],
+  ['usuarios', 'Usuarios', 'Quién entra al portal'],
+  ['permisos', 'Permisos', 'Módulos que ve cada perfil'],
+  ['respaldo', 'Respaldo', 'Descargar o restaurar los datos'],
+];
+
+export default function config(el) {
+  const sec = (/#config\/(\w+)/.exec(location.hash) || [])[1] || 'fuentes';
+  el.innerHTML = `<div class="page-title"><div><h2>Configuración</h2><p class="lead">Ajusta el portal: de dónde salen los datos, catálogos, valores por defecto, diseño de los correos, usuarios y permisos.</p></div></div>
+    <div class="cfg">
+      <nav class="cfg-nav" aria-label="Secciones de configuración">${SECCIONES.map(([k, t, d]) => `<a href="#config/${k}" ${k === sec ? 'aria-current="page"' : ''}><b>${t}</b><span>${d}</span></a>`).join('')}</nav>
+      <section class="panel-s cfg-body" id="cfg"></section>
+    </div>`;
+  const body = $('#cfg', el);
+  ({ fuentes, general: generalUI, catalogo, fichas: fichasUI, correos: correosUI, usuarios, permisos: permisosUI, respaldo }[sec] || fuentes)(body);
+}
+
+const guardar = async (clave, valor, msg = 'Cambios guardados.') => {
+  try { await store.setConfig(clave, valor); toast(msg); return true; } catch (e) { toast('No se pudo guardar: ' + e.message, true); return false; }
+};
+const head = (t, d, extra = '') => `<div class="sec-head"><div><h2>${t}</h2>${d ? `<p class="lead">${d}</p>` : ''}</div>${extra}</div>`;
+
+// ---------- fuentes de datos ----------
+function fuentes(el) {
+  const F = S.config.fuentes || {};
+  const meta = k => F[k] ? `Última carga ${fDate(F[k].fecha)}${F[k].archivo ? ' · ' + esc(F[k].archivo) : ''}${F[k].por ? ' · ' + esc(F[k].por) : ''}` : 'Sin cargar todavía';
+  el.innerHTML = `${head('Fuentes de datos', 'El portal no se conecta a Coursebox: se alimenta con estos archivos. Vuelve a cargarlos cuando cambien; no se pierde lo que ya capturaste en el portal.')}
+    <div class="fuentes">
+      <div class="fuente"><div class="f-top"><h3>Matriz de Cursos</h3><span class="badge ${S.cursos.length ? 'ok' : 'warn'}">${S.cursos.length ? fN(S.cursos.length) + ' cursos' : 'Vacío'}</span></div>
+        <p class="hint">${meta('matriz')}</p>
+        ${dropHTML('Matriz de Cursos (.xlsx)', 'Estado, tipo, duración y puestos a los que va dirigido cada curso. Conserva el flujo de aprobación y las notas de cada curso.', '.xlsx,.xls')}</div>
+      <div class="fuente"><div class="f-top"><h3>Usuarios de Coursebox</h3><span class="badge ${S.personas.length ? 'ok' : 'warn'}">${S.personas.length ? fN(S.personas.length) + ' personas' : 'Vacío'}</span></div>
+        <p class="hint">${meta('usuarios')}</p>
+        ${dropHTML('Exporte de usuarios (.csv)', 'Firstname, Lastname, Email, Empresa o Dependencia, Puesto. Si vienen vacíos, se conservan empresa y puesto ya capturados.', '.csv')}</div>
+      <div class="fuente"><div class="f-top"><h3>Reporte all-courses</h3><span class="badge ${S.reporte ? 'ok' : 'warn'}">${S.reporte ? fN((S.reporte.cursos || []).length) + ' cursos' : 'Sin publicar'}</span></div>
+        <p class="hint">${S.reporte ? 'Datos al ' + fDate(S.reporte.fecha || S.reporte.generado) : 'Aún no hay reporte'}</p>
+        ${DEMO ? dropHTML('Reporte all-courses (.csv)', 'Solo en demostración. En el portal real lo publica Horas.', '.csv') : `<p class="msg">Lo publica el módulo de Horas: ve a <a href="#horas">Horas</a> → Actualizar y sube el reporte de Coursebox. Inscritos y avance de todo el portal salen de ahí.</p>`}</div>
+    </div>`;
+  const d = el.querySelectorAll('.drop');
+  dropZone(d[0], '.xlsx', fs => importarMatriz(fs[0]));
+  dropZone(d[1], '.csv', fs => importarUsuarios(fs[0]));
+  if (DEMO) dropZone(d[2], '.csv', async fs => { try { const r = parseReporte(await readText(fs[0])); r.reporte = fs[0].name; const m = /(\d{4}-\d{2}-\d{2})/.exec(fs[0].name); r.fecha = m ? m[1] : r.generado.slice(0, 10); await store.setReporteDemo(r); S.reporte = r; indexar(); toast('Reporte cargado: ' + r.cursos.length + ' bloques.'); rerender(); } catch (e) { toast(e.message, true); } });
+}
+export async function marcarFuente(k, archivo) {
+  const F = { ...(S.config.fuentes || {}), [k]: { fecha: new Date().toISOString(), archivo, por: S.me?.nombre || S.me?.email || '' } };
+  try { await store.setConfig('fuentes', F); } catch { }
+}
+
+// ---------- general ----------
+function generalUI(el) {
+  const g = general();
+  const campos = [['gerencia', 'Nombre de la gerencia', 'Aparece en el pie de los correos y en las fichas.'], ['aeropuerto', 'Aeropuerto', 'Pie de los correos.'], ['urlCoursebox', 'Dirección de la plataforma Coursebox', 'Botón “Ingresa a la plataforma” de los correos.'], ['grupoASUR', 'Grupo de Coursebox para personal ASUR', 'Columna Headline del CSV de altas para cuentas @asur.com.mx. Debe llamarse igual que el grupo en Coursebox.']];
+  el.innerHTML = `${head('General', 'Datos que usa el portal en correos, fichas y altas.')}
+    <form id="fg" class="form-grid">${campos.map(([k, l, h]) => `<label class="fld full"><span class="label">${l}</span><input data-k="${k}" value="${esc(g[k])}" placeholder="${esc(GENERAL_DEF[k])}"><span class="hint">${h}</span></label>`).join('')}
+      <div class="actions full"><button class="btn">Guardar</button><button class="btn ghost" type="button" id="rest">Restaurar valores originales</button></div></form>`;
+  $('#fg', el).onsubmit = async e => { e.preventDefault(); const o = {}; $$('[data-k]', el).forEach(i => o[i.dataset.k] = i.value.trim() || GENERAL_DEF[i.dataset.k]); await guardar('general', o); };
+  $('#rest', el).onclick = async () => { if (await guardar('general', { ...GENERAL_DEF }, 'Valores originales restaurados.')) rerender(); };
+}
+
+// ---------- áreas y puestos ----------
+function catalogo(el) {
+  const enUso = a => S.cursos.filter(c => c.area === a).length;
+  const codigos = [...new Set([...Object.keys(AREAS_DEF), ...S.cursos.map(c => c.area).filter(Boolean)])];
+  let areas = (S.config.areas || []).length ? S.config.areas.map(a => ({ ...a })) : codigos.filter(c => c !== 'RRHH').map(c => ({ codigo: c, nombre: AREAS_DEF[c] || c, responsable: '' }));
+  codigos.forEach(c => { if (c !== 'RRHH' && !areas.some(a => a.codigo === c)) areas.push({ codigo: c, nombre: AREAS_DEF[c] || c, responsable: '' }); });
+  let P = (S.config.puestos || []).map(p => ({ ...p }));
+  const usoPuesto = p => S.cursos.filter(c => (c.puestos || []).includes(p)).length;
+  el.innerHTML = `${head('Áreas de los cursos', 'El área se toma del código del curso (CUN-<b>OPS</b>-1). El área responsable aparece en la ficha técnica.')}
+    <div class="tw"><table class="edit-t"><thead><tr><th>Código</th><th>Nombre</th><th>Área responsable (ficha técnica)</th><th class="num">Cursos</th><th></th></tr></thead><tbody id="ta"></tbody></table></div>
+    <div class="actions"><button class="btn secondary s" id="add-a">Agregar área</button><button class="btn" id="save-a">Guardar áreas</button></div>
+    <div class="sec">${head('Áreas y puestos destinatarios', 'Son las columnas de la Matriz de Cursos: cada área agrupa puestos. Aquí eliges a quién puede ir dirigido un curso. Al volver a cargar la Matriz se actualizan sus áreas y puestos; los que agregues aquí se conservan.', '<button class="btn secondary" id="add-g">Agregar área</button>')}
+      <div id="tg" class="grp-cards"></div>
+      <div class="actions"><button class="btn" id="save-p">Guardar puestos</button></div></div>`;
+  const drawA = () => { $('#ta', el).innerHTML = areas.map((a, i) => `<tr data-i="${i}"><td><input data-f="codigo" value="${esc(a.codigo)}" size="6" maxlength="6" aria-label="Código"></td><td><input data-f="nombre" value="${esc(a.nombre)}" aria-label="Nombre"></td><td><input data-f="responsable" value="${esc(a.responsable || '')}" placeholder="p. ej. Gerencia de ${esc(a.nombre)}" aria-label="Área responsable"></td><td class="num">${fN(enUso(a.codigo))}</td><td><button class="linkbtn" data-del-a="${i}" aria-label="Quitar ${esc(a.codigo)}" ${enUso(a.codigo) ? 'disabled title="Tiene cursos"' : ''}>Quitar</button></td></tr>`).join(''); };
+  const grupos = () => [...new Set(P.map(p => p.grupo))];
+  const drawP = () => {
+    $('#tg', el).innerHTML = grupos().map(g => `<div class="grp-card" data-g="${esc(g)}"><div class="gc-head"><input class="gc-name" data-ren="${esc(g)}" value="${esc(g)}" aria-label="Nombre del área" placeholder="Nombre del área"><button class="linkbtn" data-del-g="${esc(g)}">Quitar área</button></div>
+      <div class="tags">${P.filter(p => p.grupo === g).map(p => `<span class="tag">${esc(p.puesto)}${usoPuesto(p.puesto) ? ` <small class="muted">· ${usoPuesto(p.puesto)}</small>` : ''} <button class="linkbtn" data-del-p="${esc(p.puesto)}" aria-label="Quitar ${esc(p.puesto)}">✕</button></span>`).join('') || '<span class="hint">Sin puestos</span>'}</div>
+      <form class="pw-row" data-addp="${esc(g)}"><label class="fld"><span class="vh">Nuevo puesto</span><input placeholder="Agregar puesto…"></label><button class="btn secondary s">Agregar</button></form></div>`).join('') || '<p class="empty">Sin áreas. Carga la Matriz de Cursos o agrega un área.</p>';
+  };
+  drawA(); drawP();
+  el.addEventListener('input', e => { const tr = e.target.closest('tr[data-i]'); if (tr && e.target.dataset.f) areas[+tr.dataset.i][e.target.dataset.f] = e.target.dataset.f === 'codigo' ? e.target.value.toUpperCase().trim() : e.target.value; });
+  el.addEventListener('change', e => { const r = e.target.dataset.ren; if (r == null) return; const n = e.target.value.trim(); if (!n) { e.target.value = r; return; } P.forEach(p => { if (p.grupo === r) p.grupo = n; }); drawP(); });
+  el.addEventListener('submit', e => {
+    const f = e.target.closest('[data-addp]'); if (!f) return; e.preventDefault();
+    const v = f.querySelector('input').value.trim(); if (!v) return;
+    if (P.some(p => norm(p.puesto) === norm(v))) return toast('Ese puesto ya existe.', true);
+    P.push({ grupo: f.dataset.addp, puesto: v }); P = P.filter(p => p.puesto !== ''); drawP(); el.querySelector(`[data-addp="${CSS.escape(f.dataset.addp)}"] input`)?.focus();
+  });
+  el.addEventListener('click', async e => {
+    const t = e.target;
+    if (t.closest('#add-a')) { areas.push({ codigo: '', nombre: '', responsable: '' }); drawA(); $$('#ta tr:last-child input', el)[0].focus(); }
+    else if (t.dataset.delA != null) { areas.splice(+t.dataset.delA, 1); drawA(); }
+    else if (t.closest('#save-a')) {
+      const ok = areas.filter(a => a.codigo && a.nombre); if (new Set(ok.map(a => a.codigo)).size !== ok.length) return toast('Hay códigos de área repetidos.', true);
+      if (await guardar('areas', ok, 'Áreas guardadas.')) { setAreas(ok); areas = ok; drawA(); }
+    }
+    else if (t.closest('#add-g')) { let n = 'Nueva área', k = 2; while (grupos().includes(n)) n = 'Nueva área ' + k++; P.push({ grupo: n, puesto: '' }); drawP(); el.querySelector(`[data-ren="${CSS.escape(n)}"]`).select(); }
+    else if (t.dataset.delG != null) { const g = t.dataset.delG, n = P.filter(p => p.grupo === g && p.puesto).length; if (n && !confirm(`¿Quitar el área “${g}” y sus ${n} puestos? Los cursos que ya los tengan los conservan como “otros destinatarios”.`)) return; P = P.filter(p => p.grupo !== g); drawP(); }
+    else if (t.dataset.delP != null) { P = P.filter(p => p.puesto !== t.dataset.delP); drawP(); }
+    else if (t.closest('#save-p')) { if (await guardar('puestos', P.filter(p => p.puesto), 'Puestos guardados.')) P = S.config.puestos.map(p => ({ ...p })); }
+  });
+}
+
+// ---------- fichas ----------
+function fichasUI(el) {
+  const d = { ...FICHA_DEF, ...(S.config.fichaDefaults || {}) };
+  const L = { modalidad: 'Modalidad', estrategia: 'Estrategia didáctica', material: 'Material de apoyo', evaluacion: 'Tipo de evaluación', criterios: 'Criterios de aprobación', recursos: 'Recursos y herramientas', registro: 'Registro y control' };
+  el.innerHTML = `${head('Fichas técnicas', 'Valores con los que se precarga cada ficha nueva. Siempre se pueden cambiar en cada ficha.')}
+    <form id="ff" class="stack-v"><div class="form-grid">${Object.entries(L).map(([k, l]) => `<label class="fld"><span class="label">${l}</span><input data-k="${k}" value="${esc(d[k])}"></label>`).join('')}</div>
+      <label class="fld"><span class="label">Temas que se quitan del temario al leer el PDF</span><input id="exc" value="${esc((S.config.fichaExcluir || EXCLUIR_DEF).join(', '))}"><span class="hint">Palabras separadas por coma. Un tema del índice de Coursebox que contenga alguna se omite (cuestionarios, actividades…).</span></label>
+      <div class="actions"><button class="btn">Guardar</button><button class="btn ghost" type="button" id="rest">Restaurar valores originales</button></div></form>`;
+  $('#ff', el).onsubmit = async e => {
+    e.preventDefault(); const o = {}; $$('[data-k]', el).forEach(i => o[i.dataset.k] = i.value.trim());
+    await guardar('fichaDefaults', o); await store.setConfig('fichaExcluir', $('#exc', el).value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+  };
+  $('#rest', el).onclick = async () => { await store.setConfig('fichaExcluir', EXCLUIR_DEF); if (await guardar('fichaDefaults', { ...FICHA_DEF }, 'Valores originales restaurados.')) rerender(); };
+}
+
+// ---------- correos ----------
+function correosUI(el) {
+  const c = { ...CORREO_DEF, ...(S.config.correo || {}) }; let logos = (c.logos || CORREO_DEF.logos).map(l => ({ ...l }));
+  const contactos = S.config.contactos || CONTACTOS_DEF;
+  const COL = [['navy', 'Encabezado y pie'], ['teal', 'Botón y acentos'], ['tealL', 'Texto pequeño del encabezado'], ['bg', 'Recuadros de fondo']];
+  el.innerHTML = `${head('Diseño de los correos', 'Se aplica a todos los correos que arma el portal.')}
+    <div class="sec"><h3>Logos del encabezado</h3><p class="hint">Van sobre el fondo del encabezado: usa versiones en blanco (PNG con fondo transparente), de izquierda a derecha.</p>
+      <div class="logos" id="lg"></div>
+      <div class="actions"><label class="btn secondary s">Agregar logo<input type="file" accept="image/png,image/jpeg,image/gif" class="vh" id="up"></label><button class="btn ghost s" id="lg-def">Usar logos originales</button></div></div>
+    <div class="sec"><h3>Colores</h3><div class="form-grid">${COL.map(([k, l]) => `<label class="fld"><span class="label">${l}</span><span class="color-row"><input type="color" data-c="${k}" value="${esc(c[k])}"><input data-ct="${k}" value="${esc(c[k])}" size="8" aria-label="${l} (hexadecimal)"></span></label>`).join('')}</div></div>
+    <div class="sec"><h3>Pie del correo</h3><label class="fld"><span class="vh">Pie</span><input id="pie" value="${esc(c.pie)}" placeholder="${esc(general().gerencia + ' · ' + general().aeropuerto)}"></label><p class="hint">Vacío = gerencia y aeropuerto de la sección General.</p></div>
+    <div class="sec"><h3>Contactos para dudas</h3><p class="hint">Aparecen en el recuadro “¿Dudas o problemas de acceso?”. Uno por renglón: Nombre · correo.</p>
+      <textarea id="ctc" style="min-height:80px">${esc(contactos.map(x => `${x.nombre} · ${x.email}`).join('\n'))}</textarea></div>
+    <div class="actions"><button class="btn" id="save">Guardar</button><button class="btn ghost" id="rest">Restaurar diseño original</button></div>
+    <div class="sec"><h3>Vista previa del encabezado</h3><div class="mail-prev"><div class="frame" id="pv"></div></div></div>`;
+  const pv = () => {
+    const col = k => $(`[data-ct="${k}"]`, el).value;
+    $('#pv', el).innerHTML = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="background:${esc(col('navy'))};padding:20px 32px 28px"><table role="presentation" width="100%"><tr>${logos.map((l, i) => `<td align="${i === 0 ? 'left' : 'right'}" style="vertical-align:middle"><img src="${esc(l.src)}" alt="${esc(l.alt)}" height="${+l.alto || 32}" style="height:${+l.alto || 32}px;width:auto"></td>`).join('')}</tr></table><div style="height:24px"></div><p style="margin:0 0 10px;font:bold 12px/1.4 Arial,sans-serif;letter-spacing:3px;text-transform:uppercase;color:${esc(col('tealL'))}">Nuevos cursos</p><p style="margin:0;font:bold 28px/1.2 Arial,sans-serif;color:#fff">Nuevo curso disponible.</p></td></tr>
+      <tr><td style="padding:20px 32px"><span style="display:inline-block;background:${esc(col('teal'))};color:#fff;padding:10px 20px;font:bold 14px Arial,sans-serif">Ingresa a la plataforma →</span></td></tr>
+      <tr><td style="background:${esc(col('navy'))};padding:14px 32px;font:12px/1.5 Arial,sans-serif;color:${esc(col('tealL'))}">${esc($('#pie', el).value || general().gerencia + ' · ' + general().aeropuerto)}</td></tr></table>`;
+  };
+  const drawL = () => { $('#lg', el).innerHTML = logos.map((l, i) => `<div class="logo-it"><div class="logo-bg" style="background:${esc($('[data-ct="navy"]', el).value)}"><img src="${esc(l.src)}" alt="${esc(l.alt)}" style="height:${+l.alto || 32}px"></div>
+      <label class="fld"><span class="label">Alto (px)</span><input type="number" min="16" max="80" data-alto="${i}" value="${+l.alto || 32}"></label>
+      <label class="fld"><span class="label">Texto alterno</span><input data-alt="${i}" value="${esc(l.alt)}"></label>
+      <div class="tags">${i > 0 ? `<button class="linkbtn" data-izq="${i}">← Mover</button>` : ''}<button class="linkbtn" data-qlogo="${i}">Quitar</button></div></div>`).join('') || '<p class="hint">Sin logos.</p>'; pv(); };
+  drawL();
+  el.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.c) { $(`[data-ct="${t.dataset.c}"]`, el).value = t.value; drawL(); }
+    else if (t.dataset.ct && /^#[0-9a-f]{6}$/i.test(t.value)) { $(`[data-c="${t.dataset.ct}"]`, el).value = t.value; drawL(); }
+    else if (t.dataset.alto) { logos[+t.dataset.alto].alto = +t.value; t.closest('.logo-it').querySelector('img').style.height = (+t.value || 32) + 'px'; pv(); }
+    else if (t.dataset.alt) logos[+t.dataset.alt].alt = t.value;
+    else if (t.id === 'pie') pv();
+  });
+  $('#up', el).onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (f.size > 150 * 1024) return toast('El logo pesa más de 150 KB: redúcelo (unos 200 px de ancho bastan).', true);
+    logos.push({ src: await fileToDataURL(f), alt: f.name.replace(/\.\w+$/, ''), alto: 32 }); drawL();
+  };
+  el.addEventListener('click', async e => {
+    const t = e.target;
+    if (t.dataset.qlogo != null) { logos.splice(+t.dataset.qlogo, 1); drawL(); }
+    else if (t.dataset.izq != null) { const i = +t.dataset.izq; [logos[i - 1], logos[i]] = [logos[i], logos[i - 1]]; drawL(); }
+    else if (t.closest('#lg-def')) { logos = CORREO_DEF.logos.map(l => ({ ...l })); drawL(); }
+    else if (t.closest('#save')) {
+      const o = { logos, pie: $('#pie', el).value.trim() }; COL.forEach(([k]) => o[k] = $(`[data-ct="${k}"]`, el).value);
+      const ctc = $('#ctc', el).value.split('\n').map(l => { const m = /^(.*?)[\s·,;|-]+([^\s·,;|]+@[^\s]+)\s*$/.exec(l.trim()); return m ? { nombre: m[1].trim(), email: m[2].trim() } : null; }).filter(Boolean);
+      await store.setConfig('contactos', ctc); await guardar('correo', o, 'Diseño de correos guardado.');
+    }
+    else if (t.closest('#rest')) { if (await guardar('correo', { ...CORREO_DEF }, 'Diseño original restaurado.')) rerender(); }
+  });
+}
+
+// ---------- respaldo ----------
+function respaldo(el) {
+  el.innerHTML = `${head('Respaldo', 'Descarga todos los datos del portal en un archivo. Sirve para guardar una copia o para pasar datos del modo demostración al portal real.')}
+    <div class="actions"><button class="btn" id="dl">Descargar respaldo (.json)</button></div>
+    <div class="sec"><h3>Restaurar</h3><p class="hint">Carga un respaldo: agrega o reemplaza cursos, fichas, personas y la configuración con los del archivo. No borra lo que no venga en él.</p>
+      ${dropHTML('Archivo de respaldo (.json)', 'Generado con “Descargar respaldo”.', '.json')}</div>
+    ${DEMO ? `<div class="sec"><h3>Modo demostración</h3><p class="hint">Borra todos los datos guardados en este navegador.</p><div class="actions"><button class="btn danger" id="clr">Borrar datos de demostración</button></div></div>` : ''}`;
+  $('#dl', el).onclick = () => {
+    const sin = ({ _upd, _por, ...x }) => x;
+    download(`Respaldo_portal_capacitacion_${hoy()}.json`, JSON.stringify({ generado: new Date().toISOString(), por: S.me.email, cursos: S.cursos.map(sin), fichas: S.fichas.map(sin), personas: S.personas.map(sin), correos: S.correos.map(sin), config: S.config }, null, 1), 'application/json');
+  };
+  dropZone(el.querySelector('.drop'), '.json', async fs => {
+    try {
+      const d = JSON.parse(await readText(fs[0])); if (!d.cursos && !d.config) throw new Error('No parece un respaldo del portal.');
+      if (!confirm(`Restaurar ${fN((d.cursos || []).length)} cursos, ${fN((d.fichas || []).length)} fichas y ${fN((d.personas || []).length)} personas?`)) return;
+      for (const [t, l] of [['gc_cursos', d.cursos], ['gc_fichas', d.fichas], ['gc_personas', d.personas], ['gc_correos', d.correos]]) if (l?.length) await store.saveMany(t, l);
+      for (const [k, v] of Object.entries(d.config || {})) await store.setConfig(k, v);
+      const { cargarTodo } = await import('./datos.js'); await cargarTodo(); toast('Respaldo restaurado.'); rerender();
+    } catch (e) { toast('No se pudo restaurar: ' + e.message, true); }
+  });
+  const clr = $('#clr', el); if (clr) clr.onclick = () => { if (!clr.classList.contains('armed')) { clr.classList.add('armed'); clr.textContent = 'Pulsa otra vez para borrar'; return; } Object.keys(localStorage).filter(k => k.startsWith('gc-demo-') && k !== 'gc-demo-me').forEach(k => localStorage.removeItem(k)); location.reload(); };
+}

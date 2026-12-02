@@ -1,9 +1,28 @@
-# Control de horas de capacitación · GOLA Cancún
+# Portal de Gestión de Capacitación · GOLA Cancún
 
-Consulta de horas de capacitación a partir del reporte de todos los cursos de Coursebox.
+Un solo portal para la capacitación de la Gerencia de Operaciones Lado Aire. Usa el mismo acceso y el mismo Supabase que la app de Horas, que queda como un módulo más.
 
-- **Entrar:** correo @asur.com.mx y contraseña. La primera vez (o si olvidas la contraseña), un administrador te genera un código en Usuarios y lo usas en “Tengo un código” para crear tu contraseña. No se envían correos.
-- **Actualizar (administradores):** pestaña Actualizar → sube el CSV `all-courses_report_*.csv` → revisa las duraciones → Publicar. Funciona desde cualquier equipo; no hace falta GitHub.
-- **Usuarios (administradores):** agrega o quita correos y elige el perfil Consulta o Administrador. Siempre queda al menos un administrador.
+| Módulo | Qué hace |
+|---|---|
+| Inicio | Tablero: avance de inscripciones, flujo de aprobación, cursos con más inscritos, pendientes, inscripciones por mes y actividad reciente. |
+| Cursos | Catálogo con estado en Coursebox, horas, flujo de aprobación y puestos destinatarios. Edición rápida de estado y horas, y cambios en lote. |
+| Aprobación | Experto envía → Gerente revisa con el checklist (aprueba o devuelve) → Administrador verifica y publica. Registro con búsqueda. |
+| Fichas | Lee el PDF que exporta Coursebox o una ficha ya hecha en Word (.docx) y genera el .docx con el formato oficial (`plantillas/ficha_tecnica.docx`). |
+| Personas | Usuarios de Coursebox con empresa, puesto, avance y cursos pendientes por su puesto. Grupos de personas para filtrar y enviar correos. |
+| Altas | Junta plantillas de empresas, valida y genera el CSV de importación de Coursebox, con contraseña genérica opcional (no se guarda). |
+| Correos | Tipos de correo con el diseño de difusión y logos; se copian a Outlook o se descargan como borrador .eml con destinatarios en CCO. |
+| Horas | La app de Horas (`horas.html`) embebida con la misma sesión. |
+| Configuración | Fuentes de datos (Matriz de Cursos y exporte de usuarios), datos generales, áreas y puestos, valores de fichas, diseño de correos y contactos, usuarios, permisos y respaldo. |
 
-Los datos y los usuarios viven en Supabase (proyecto `aepiqogklpqkfjicwqlx`). El esquema y los permisos están en `supabase/esquema.sql` y `supabase/acceso-con-codigo.sql` (ejecutar en ese orden); la clave que aparece en la página es la publicable, pública por diseño. Nunca subas aquí el CSV, el Excel ni la clave secreta.
+## Puesta en marcha
+1. En Supabase → SQL Editor: `supabase/esquema.sql`, `acceso-con-codigo.sql`, `informes.sql` y `portal.sql`, en ese orden.
+2. Se publica con GitHub Pages: `index.html` es el portal y `horas.html` la app de Horas.
+3. Como administrador, en Configuración → Fuentes de datos carga la Matriz de Cursos y el exporte de usuarios; asigna perfiles y áreas en Configuración → Usuarios.
+
+**Modo demostración:** `index.html?demo` prueba con datos guardados solo en tu navegador, sin tocar Supabase.
+
+**Prueba local:** `python3 ../herramientas/servidor_local.py` y abre http://localhost:8765/?demo
+
+El sitio anterior de Horas quedó respaldado en la etiqueta `horas-antes-del-portal`.
+
+Nunca subas aquí CSV, Excel de personal ni la clave secreta de Supabase. La clave que aparece en las páginas es la publicable, pública por diseño.

@@ -1,0 +1,143 @@
+// Utilidades compartidas del portal
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const col = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+export const fN = n => (+n || 0).toLocaleString('es-MX');
+export const fH = n => (+n || 0).toLocaleString('es-MX', { maximumFractionDigits: 1 });
+export const fP = p => Math.round((p || 0) * 100) + '%';
+export const pl = (n, a, b) => `${fN(n)} ${n === 1 ? a : b}`;
+export const fDate = iso => { if (!iso) return ''; const [d] = String(iso).split('T'); const [y, m, dd] = d.split('-'); return dd ? `${dd}/${m}/${y}` : iso; };
+export const hoy = () => new Date().toISOString().slice(0, 10);
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// sin acentos, minúsculas, espacios simples: para comparar nombres
+export const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9ñ@.\- ]+/g, ' ').replace(/\s+/g, ' ').trim();
+export const isEmail = e => /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i.test(String(e || '').trim());
+export const cleanNombre = s => String(s || '').replace(/\s+-\s+ASUR\s*$/i, '').replace(/\s+/g, ' ').trim();
+
+// código de curso: "CUN-OPS-1.1/0 Nombre" → {codigo:'CUN-OPS-1.1', rev:'0', nombre:'Nombre'}
+export function splitCodigo(s) {
+  s = String(s || '').trim();
+  let m = /^([A-Z]{3,4}-[A-Z]{2,4}-(?:\d+(?:\.\d+)*|X+))(?:\/(\d+))?(?:\s+|$)(.*)$/i.exec(s);
+  if (m) return { codigo: m[1].toUpperCase(), rev: m[2] || '', nombre: m[3].replace(/\.$/, '').trim() };
+  // tolera espacios sueltos: "CUN- OPS 8.1/0 Nombre" → CUN-OPS-8.1
+  m = /^([A-Z]{3,4})\s*-\s*([A-Z]{2,4})[\s-]+(\d+(?:\.\d+)*|X+)(?:\/(\d+))?(?:\s+|$)(.*)$/i.exec(s);
+  if (m) return { codigo: `${m[1]}-${m[2]}-${m[3]}`.toUpperCase(), rev: m[4] || '', nombre: m[5].replace(/\.$/, '').trim() };
+  return { codigo: '', rev: '', nombre: s };
+}
+export const areaDeCodigo = c => { const m = /^[A-Z]{3,4}-([A-Z]{2,4})-/.exec(c || ''); return m ? m[1] : ''; };
+// áreas por código de curso; la Configuración puede renombrarlas o agregar otras (setAreas)
+export const AREAS_DEF = { OPS: 'Operaciones Lado Aire', OLT: 'Operaciones Lado Tierra', SEC: 'Seguridad', SEI: 'CREI (SEI)', MTO: 'Mantenimiento', SMS: 'SMS', HBS: 'HBS', CAL: 'Calidad', RH: 'Recursos Humanos', RRHH: 'Recursos Humanos', FBO: 'FBO', GEN: 'General ASUR' };
+export const AREAS = { ...AREAS_DEF };
+export function setAreas(list) { Object.keys(AREAS).forEach(k => delete AREAS[k]); Object.assign(AREAS, AREAS_DEF); (list || []).forEach(a => { if (a.codigo) AREAS[a.codigo] = a.nombre || a.codigo; }); }
+export const areaNombre = a => AREAS[a] || a || 'Sin área';
+
+// ---------- CSV ----------
+export function parseCSV(t) {
+  if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); f = ''; rows.push(row); row = []; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+const csvCell = v => { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+export const toCSV = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+// lee texto detectando si viene en UTF-8 o en Windows-1252 (Excel en español)
+export async function readText(file) {
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch { return new TextDecoder('windows-1252').decode(buf); }
+}
+
+// ---------- descargas ----------
+export function download(name, data, type = 'application/octet-stream') {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+export function xlsxDownload(name, sheets) { // sheets: {Nombre: [[...],[...]]}
+  if (!window.XLSX) return toast('No se cargó el componente de Excel.', true);
+  const wb = XLSX.utils.book_new();
+  for (const [n, aoa] of Object.entries(sheets)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), n.slice(0, 31));
+  XLSX.writeFile(wb, name);
+}
+
+// ---------- avisos ----------
+export function toast(t, bad) {
+  const el = $('#toast'); el.textContent = t; el.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.className = 'toast', 4500);
+}
+
+// ---------- panel lateral ----------
+let drFrom = null;
+export function openDrawer(title, sub, html, onReady) {
+  drFrom = document.activeElement;
+  $('#dr-title').textContent = title; $('#dr-sub').innerHTML = sub || '';
+  $('#dr-body').innerHTML = html;
+  $('#scrim').classList.add('on'); $('#drawer').classList.add('on'); $('#drawer').setAttribute('aria-hidden', 'false');
+  $('#dr-title').focus();
+  if (onReady) onReady($('#dr-body'));
+}
+export function closeDrawer() {
+  $('#scrim').classList.remove('on'); $('#drawer').classList.remove('on'); $('#drawer').setAttribute('aria-hidden', 'true');
+  if (drFrom && drFrom.isConnected) drFrom.focus();
+}
+
+// ---------- tabla ordenable ----------
+// cols: [{k, l, num, html:(row)=>string, v:(row)=>valor para ordenar}]
+export function table(el, rows, cols, opt = {}) {
+  const iFirst = Math.max(0, cols.findIndex(x => x.k !== 'sel'));
+  const st = el._sort || (el._sort = { k: opt.sort || cols[iFirst].k, d: opt.dir || 'asc' });
+  const c = cols.find(x => x.k === st.k) || cols[0];
+  const val = r => c.v ? c.v(r) : r[c.k];
+  const sorted = [...rows].sort((a, b) => { const x = val(a), y = val(b); const r = typeof x === 'number' && typeof y === 'number' ? x - y : col.compare(String(x ?? ''), String(y ?? '')); return st.d === 'asc' ? r : -r; });
+  const lim = el._lim || (el._lim = 150);
+  const vis = sorted.slice(0, lim);
+  el.innerHTML = rows.length ? `<div class="tw"><table><thead><tr>${cols.map(x => x.k === 'sel' ? '<th class="selc"><span class="vh">Seleccionar</span></th>' : `<th class="${x.num ? 'num' : ''}" aria-sort="${x.k === st.k ? (st.d === 'asc' ? 'ascending' : 'descending') : 'none'}"><button class="sort" data-k="${x.k}">${esc(x.l)}${x.k === st.k ? `<span class="arr">${st.d === 'asc' ? '↑' : '↓'}</span>` : ''}</button></th>`).join('')}</tr></thead>
+    <tbody>${vis.map((r, i) => `<tr ${opt.rowAttr ? opt.rowAttr(r, i) : ''}>${cols.map((x, j) => `<td class="${j === iFirst ? 'first ' : ''}${x.k === 'sel' ? 'selc ' : ''}${x.num ? 'num' : ''} ${x.cls || ''}" data-l="${esc(x.l)}">${x.html ? x.html(r) : esc(r[x.k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${sorted.length > lim ? `<p class="more"><button class="btn secondary s" data-more>Mostrar ${fN(Math.min(300, sorted.length - lim))} más de ${fN(sorted.length - lim)}</button></p>` : ''}`
+    : `<p class="empty">${opt.empty || 'Sin registros.'}</p>`;
+  el.onclick = e => {
+    const s = e.target.closest('.sort'); if (s) { st.d = st.k === s.dataset.k && st.d === 'asc' ? 'desc' : 'asc'; st.k = s.dataset.k; table(el, rows, cols, opt); return; }
+    if (e.target.closest('[data-more]')) { el._lim += 300; table(el, rows, cols, opt); return; }
+    if (opt.onClick) opt.onClick(e);
+  };
+}
+
+// lee un archivo arrastrado o elegido
+export function dropZone(el, accept, onFiles) {
+  const inp = el.querySelector('input[type=file]');
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('over'); });
+  el.addEventListener('dragleave', () => el.classList.remove('over'));
+  el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('over'); onFiles([...e.dataTransfer.files]); });
+  inp.addEventListener('change', () => { onFiles([...inp.files]); inp.value = ''; });
+}
+export const dropHTML = (titulo, detalle, accept, multiple) => `<label class="drop"><strong>${esc(titulo)}</strong><span>${esc(detalle)}</span><input type="file" accept="${accept}" ${multiple ? 'multiple' : ''} class="vh"></label>`;
+
+export const badge = (t, tone) => `<span class="badge ${tone || ''}">${esc(t)}</span>`;
+export const opts = (list, sel) => list.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(sel ?? '') ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
+
+// ---------- globo de ayuda para gráficas (hover y foco) ----------
+// cualquier elemento con data-tip="texto" (admite <b>, saltos con \n) muestra el globo
+let tipEl = null;
+function tipShow(t, x, y) {
+  if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'gtip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
+  tipEl.innerHTML = t.split('\n').map(l => `<span>${l}</span>`).join(''); tipEl.hidden = false;
+  const r = tipEl.getBoundingClientRect(), W = innerWidth;
+  tipEl.style.left = Math.max(8, Math.min(W - r.width - 8, x - r.width / 2)) + 'px';
+  tipEl.style.top = (y - r.height - 12 < 8 ? y + 18 : y - r.height - 12) + 'px';
+}
+const tipHide = () => { if (tipEl) tipEl.hidden = true; };
+document.addEventListener('pointermove', e => { const t = e.target.closest?.('[data-tip]'); t ? tipShow(t.dataset.tip, e.clientX, e.clientY) : tipHide(); });
+document.addEventListener('focusin', e => { const t = e.target.closest?.('[data-tip]'); if (t) { const r = t.getBoundingClientRect(); tipShow(t.dataset.tip, r.left + r.width / 2, r.top); } });
+document.addEventListener('focusout', tipHide);
+document.addEventListener('scroll', tipHide, true);
+// imagen → data URL (para logos)
+export const fileToDataURL = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });

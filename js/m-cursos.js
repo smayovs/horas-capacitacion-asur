@@ -1,0 +1,330 @@
+// Cursos (catálogo) y Aprobación (flujo del procedimiento de aprobación y publicación)
+import { $, $$, esc, fN, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, areaNombre, areaDeCodigo, splitCodigo, xlsxDownload, norm, col, hoy } from './util.js';
+import { S, store, esAdmin, enAlcance, puedeEditarCurso, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, estadoFila, EST, nombreCompleto } from './datos.js';
+import { rerender } from './m-inicio.js';
+
+export const FLUJO = ['Borrador', 'En revisión', 'Devuelto', 'Aprobado', 'Publicado'];
+const TONO = { 'Borrador': '', 'En revisión': 'warn', 'Devuelto': 'bad', 'Aprobado': 'info', 'Publicado': 'ok' };
+export const flujoBadge = f => badge(f || 'Borrador', TONO[f] || '');
+export const ESTADOS = ['Público', 'Restringido', 'Borrador'];
+export const CHECKLIST = [
+  ['Alineación estratégica', 'El contenido refleja la misión, visión y valores del grupo.'],
+  ['Giro del grupo', 'La información es congruente con el giro y la operación del grupo.'],
+  ['Precisión del contenido', 'La información técnica y operativa es correcta y está actualizada.'],
+  ['Confidencialidad', 'No se incluye información confidencial, sensible o de uso restringido.'],
+  ['Calidad y claridad', 'El contenido es claro, completo y adecuado para el público objetivo.'],
+  ['Cumplimiento normativo', 'El curso cumple con normativas internas y regulatorias aplicables, cuando corresponda.'],
+];
+const F = { q: '', area: '', estado: '', flujo: '', tipo: '', rapida: false };
+const tieneFicha = c => S.fichas.some(f => f.id === c.id);
+const areasCat = () => [...new Set(S.cursos.map(c => c.area).filter(Boolean))].sort();
+// personas cuyo puesto está entre los destinatarios del curso
+export const destinatarios = c => (c.puestos || []).length ? S.personas.filter(p => p.puesto && c.puestos.some(x => norm(x) === norm(p.puesto))) : [];
+
+export function cursos(el) {
+  const puedeCrear = esAdmin() || ['gerente', 'experto'].includes(S.me.rol);
+  el.innerHTML = `<div class="page-title"><div><h2>Cursos</h2><p class="lead">Catálogo de cursos: estado en Coursebox, avance del flujo de aprobación, a quién van dirigidos y quiénes están inscritos. Pulsa un curso para ver y editar su detalle.</p></div>
+    <div class="actions" style="margin:0">${puedeCrear ? '<button class="btn" id="nuevo">Nuevo curso</button>' : ''}<button class="btn secondary" id="xls">Descargar matriz</button></div></div>
+    ${puedeCrear ? `<div class="quick-bar"><label class="switch"><input type="checkbox" id="rapida" ${F.rapida ? 'checked' : ''}><span></span>Edición rápida</label><span class="hint">${F.rapida ? (esAdmin() ? 'Cambia el estado en Coursebox y las horas directo en la tabla; se guarda al instante y queda en el historial del curso.' : 'Cambia las horas de tus cursos directo en la tabla. El estado en Coursebox lo cambia el Administrador.') : 'Actívala para cambiar estado en Coursebox y horas sin abrir cada curso.'}</span>
+      <span class="bulk" id="bulk" hidden><b id="nsel">0</b> seleccionados · Cambiar estado a ${ESTADOS.map(e => `<button class="btn secondary s" data-bulk="${e}">${e}</button>`).join('')}</span></div>` : ''}
+    <div id="sinCat"></div>
+    <div class="toolbar">
+      <label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Código o nombre" value="${esc(F.q)}"></label>
+      <label class="fld"><span class="label">Área</span><select id="fa"><option value="">Todas</option>${opts(areasCat().map(a => [a, a + ' · ' + areaNombre(a)]), F.area)}</select></label>
+      <label class="fld"><span class="label">Estado en Coursebox</span><select id="fe"><option value="">Todos</option>${opts(ESTADOS, F.estado)}<option value="activo" ${F.estado === 'activo' ? 'selected' : ''}>Activos (Público o Restringido)</option></select></label>
+      <label class="fld"><span class="label">Flujo</span><select id="ff"><option value="">Todos</option>${opts(FLUJO, F.flujo)}</select></label>
+      <label class="fld"><span class="label">Tipo</span><select id="ft"><option value="">Todos</option>${opts(['Normativo', 'No Normativo'], F.tipo)}</select></label>
+    </div>
+    <div class="panel-s"><div id="tabla"></div></div>`;
+  const draw = () => {
+    const q = norm(F.q);
+    const rows = S.cursos.filter(c => enAlcance(c.area) && (!q || norm(c.codigo + ' ' + c.nombre).includes(q)) && (!F.area || c.area === F.area)
+      && (!F.estado || (F.estado === 'activo' ? c.estado !== 'Borrador' : c.estado === F.estado)) && (!F.flujo || (c.flujo || 'Borrador') === F.flujo) && (!F.tipo || c.tipo === F.tipo))
+      .map(c => ({ c, r: resumenCurso(c), d: destinatarios(c).length }));
+    const R = F.rapida, sel = el._sel || (el._sel = new Set());
+    table($('#tabla'), rows, [
+      ...(R && esAdmin() ? [{ k: 'sel', l: '', html: x => `<input type="checkbox" class="rowsel" data-sel="${esc(x.c.id)}" ${sel.has(x.c.id) ? 'checked' : ''} aria-label="Seleccionar ${esc(x.c.nombre)}">` }] : []),
+      { k: 'curso', l: 'Curso', v: x => x.c.codigo + ' ' + x.c.nombre, html: x => `<span class="code">${esc(x.c.codigo)}</span><button class="cname-btn" data-id="${esc(x.c.id)}">${esc(x.c.nombre)}</button>` },
+      { k: 'area', l: 'Área', v: x => x.c.area, html: x => esc(x.c.area) },
+      { k: 'tipo', l: 'Tipo', v: x => x.c.tipo, html: x => esc(x.c.tipo) },
+      { k: 'estado', l: 'Coursebox', v: x => x.c.estado, html: x => R && esAdmin() ? `<select class="inl est-${norm(x.c.estado)}" data-est="${esc(x.c.id)}" aria-label="Estado en Coursebox de ${esc(x.c.nombre)}">${opts(ESTADOS, x.c.estado)}</select>` : estadoBadge(x.c.estado) },
+      { k: 'flujo', l: 'Flujo', v: x => FLUJO.indexOf(x.c.flujo || 'Borrador'), html: x => flujoBadge(x.c.flujo) },
+      { k: 'dur', l: 'Horas', num: 1, v: x => x.c.duracion ?? -1, html: x => R && puedeEditarCurso(x.c) ? `<input class="inl num" type="number" min="0" step="0.5" data-dur="${esc(x.c.id)}" value="${x.c.duracion ?? ''}" aria-label="Horas de ${esc(x.c.nombre)}">` : x.c.duracion == null ? '<span class="muted">—</span>' : fN(x.c.duracion) },
+      { k: 'ficha', l: 'Ficha', v: x => tieneFicha(x.c) ? 1 : 0, html: x => tieneFicha(x.c) ? badge('Sí', 'ok') : badge('No', 'warn') },
+      { k: 'dest', l: 'Dirigido a', num: 1, v: x => (x.c.puestos || []).length, html: x => (x.c.puestos || []).length ? `<span data-tip="${esc(esc(resumenDest(x.c)))}" tabindex="0">${fN(x.c.puestos.length)}</span>` : '<span class="muted">—</span>' },
+      { k: 'ins', l: 'Inscritos', num: 1, v: x => x.r.inscritos, html: x => fN(x.r.inscritos) },
+      { k: 'ter', l: 'Terminado', num: 1, v: x => x.r.inscritos ? x.r.terminados / x.r.inscritos : -1, html: x => x.r.inscritos ? fP(x.r.terminados / x.r.inscritos) : '<span class="muted">—</span>' },
+    ], { empty: S.cursos.length ? 'Ningún curso coincide con los filtros.' : 'Aún no hay cursos. Un administrador puede cargar la Matriz de Cursos desde Inicio.', onClick: e => { const b = e.target.closest('[data-id]'); if (b) abrirCurso(b.dataset.id); } });
+  };
+  draw();
+  const nsel = () => { const b = $('#bulk'); if (!b) return; b.hidden = !el._sel?.size; $('#nsel').textContent = el._sel?.size || 0; };
+  el.addEventListener('change', async e => {
+    const t = e.target;
+    if (t.id === 'rapida') { F.rapida = t.checked; el._sel = new Set(); rerender(); return; }
+    if (t.dataset.sel) { t.checked ? el._sel.add(t.dataset.sel) : el._sel.delete(t.dataset.sel); nsel(); return; }
+    if (t.dataset.est) { const c = S.cursos.find(x => x.id === t.dataset.est); if (!(await cambiarEstado([c], t.value))) t.value = c.estado; else t.className = 'inl est-' + norm(t.value); return; }
+    if (t.dataset.dur) {
+      const c = { ...S.cursos.find(x => x.id === t.dataset.dur) }, v = t.value === '' ? null : +t.value;
+      if (v != null && (isNaN(v) || v < 0)) { toast('Horas no válidas.', true); t.value = c.duracion ?? ''; return; }
+      if (v === c.duracion) return;
+      const antes = c.duracion; c.duracion = v;
+      if (await guardar(c, `Horas: ${antes ?? '—'} → ${v ?? '—'}`, {}, true)) { t.classList.add('saved'); setTimeout(() => t.classList.remove('saved'), 1200); }
+    }
+  });
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-bulk]'); if (!b) return;
+    const l = [...el._sel].map(id => S.cursos.find(c => c.id === id)).filter(Boolean);
+    if (await cambiarEstado(l, b.dataset.bulk)) { el._sel = new Set(); draw(); nsel(); }
+  });
+  const bind = (id, k) => $('#' + id).addEventListener('input', e => { F[k] = e.target.value; draw(); });
+  bind('q', 'q'); bind('fa', 'area'); bind('fe', 'estado'); bind('ff', 'flujo'); bind('ft', 'tipo');
+  if ($('#nuevo')) $('#nuevo').onclick = () => abrirCurso(null);
+  $('#xls').onclick = exportarMatriz;
+  if (esAdmin() && IX.sinCatalogo.length) {
+    $('#sinCat').innerHTML = `<details class="box msg warn"><summary>${IX.sinCatalogo.length} cursos del reporte de Coursebox no están en el catálogo</summary>
+      <ul class="list-plain">${IX.sinCatalogo.map((s, i) => `<li><span><span class="code">${esc(s.codigo || 'sin código')}</span>${esc(s.nombre)} · ${fN(s.filas)} inscritos</span><button class="btn secondary s" data-add="${i}">Agregar al catálogo</button></li>`).join('')}</ul></details>`;
+    $('#sinCat').onclick = async e => { const b = e.target.closest('[data-add]'); if (!b) return; const s = IX.sinCatalogo[+b.dataset.add];
+      const c = nuevoCurso({ id: cursoId(s.codigo, s.nombre), codigo: s.codigo, nombre: s.nombre, area: areaDeCodigo(s.codigo), estado: 'Público', flujo: 'Publicado', duracion: s.duracion || null });
+      await guardar(c, 'Agregado al catálogo desde el reporte de Coursebox'); };
+  }
+  const m = /#cursos\/(.+)/.exec(location.hash); if (m) { const id = decodeURIComponent(m[1]); if (id === 'nuevo') { if (puedeCrear) abrirCurso(null); } else abrirCurso(id); }
+}
+
+const estadoBadge = e => badge(e || 'Borrador', e === 'Público' ? 'ok' : e === 'Restringido' ? 'info' : '');
+function resumenDest(c) {
+  const P = S.config.puestos || [], g = new Map();
+  (c.puestos || []).forEach(p => { const k = P.find(x => x.puesto === p)?.grupo || 'Otros'; if (!g.has(k)) g.set(k, []); g.get(k).push(p); });
+  return [...g].map(([k, l]) => { const tot = P.filter(x => x.grupo === k).length; return `${k}: ${tot && l.length === tot ? 'toda el área' : l.length + ' puesto' + (l.length === 1 ? '' : 's')}`; }).join('\n');
+}
+
+// cambia el estado en Coursebox de uno o varios cursos (solo Administrador) y lo deja en el historial
+export async function cambiarEstado(lista, estado) {
+  if (!esAdmin()) { toast('Solo el Administrador cambia el estado en Coursebox.', true); return false; }
+  lista = lista.filter(c => c && c.estado !== estado); if (!lista.length) return true;
+  const sinAprobar = lista.filter(c => estado !== 'Borrador' && !['Aprobado', 'Publicado'].includes(c.flujo || 'Borrador'));
+  if (sinAprobar.length && !confirm(`${sinAprobar.length === 1 ? 'El curso “' + sinAprobar[0].nombre + '” no está aprobado' : sinAprobar.length + ' cursos no están aprobados'} en el flujo. ¿Marcarlo${sinAprobar.length === 1 ? '' : 's'} como ${estado} de todos modos? Quedará en el historial.`)) return false;
+  const ahora = new Date().toISOString(), out = lista.map(c0 => {
+    const c = JSON.parse(JSON.stringify(c0)), antes = c.estado; c.estado = estado;
+    if (estado === 'Borrador' && c.flujo === 'Publicado') c.flujo = 'Borrador';
+    if (estado !== 'Borrador' && c.flujo !== 'Publicado') { c.flujo = 'Publicado'; c.publicado = c.publicado || hoy(); }
+    c.historial = [...(c.historial || []), { fecha: ahora, por: S.me.email, nombre: S.me.nombre || '', accion: `Estado en Coursebox: ${antes} → ${estado}` }];
+    return c;
+  });
+  try { await store.saveMany('gc_cursos', out); out.forEach(c => { const i = S.cursos.findIndex(x => x.id === c.id); S.cursos[i] = c; }); indexar(); toast(out.length === 1 ? `${out[0].codigo || out[0].nombre}: ${estado}.` : `${out.length} cursos cambiados a ${estado}.`); return true; }
+  catch (e) { toast('No se pudo guardar: ' + e.message, true); return false; }
+}
+
+async function guardar(c, accion, extra = {}, quieto = false) {
+  if (accion) c.historial = [...(c.historial || []), { fecha: new Date().toISOString(), por: S.me.email, nombre: S.me.nombre || '', accion, ...extra }];
+  try { await store.save('gc_cursos', c); const i = S.cursos.findIndex(x => x.id === c.id); i >= 0 ? S.cursos[i] = c : S.cursos.push(c); indexar(); toast('Curso guardado.'); if (!quieto) rerender(); return true; }
+  catch (e) { toast('No se pudo guardar: ' + e.message, true); return false; }
+}
+
+export function abrirCurso(id) {
+  const c0 = id ? S.cursos.find(c => c.id === id) : nuevoCurso({ area: (S.me.areas || [])[0] || '' });
+  if (!c0) return toast('No encontré ese curso.', true);
+  const c = JSON.parse(JSON.stringify(c0)), edit = !id || puedeEditarCurso(c), r = resumenCurso(c), dest = destinatarios(c);
+  const inscritos = new Set(r.filas.map(f => (f.e || '').toLowerCase())), faltan = dest.filter(p => !inscritos.has(p.email));
+  let puestos = [...(S.config.puestos || [])]; const grupos = [...new Set(puestos.map(p => p.grupo))];
+  const extraCurso = (c.puestosArea || []).filter(x => !puestos.some(p => p.puesto === x.puesto)); puestos = [...puestos, ...extraCurso];
+  const otros = (c.puestos || []).filter(p => !puestos.some(x => x.puesto === p));
+  let selP = new Set((c.puestos || []).filter(p => puestos.some(x => x.puesto === p)));
+  const dis = edit ? '' : 'disabled';
+  openDrawer(id ? c.nombre : 'Nuevo curso', id ? `${esc(c.codigo)} · ${flujoBadge(c.flujo)} · <b>${fN(r.inscritos)}</b> inscritos, <b>${fN(r.terminados)}</b> terminados` : 'Registra el curso en borrador; después súbele la ficha técnica y envíalo a revisión.', `
+    <form id="fc" class="stack-v">
+      <div class="form-grid">
+        <label class="fld"><span class="label">Código</span><input id="c-cod" value="${esc(c.codigo)}" placeholder="CUN-OPS-10" ${id && !esAdmin() ? 'disabled' : dis}></label>
+        <label class="fld"><span class="label">Revisión</span><input id="c-rev" value="${esc(c.revision || 'Original')}" ${dis}></label>
+        <label class="fld full"><span class="label">Nombre del curso</span><input id="c-nom" value="${esc(c.nombre)}" required ${dis}></label>
+        <label class="fld"><span class="label">Área</span><select id="c-area" ${dis}>${opts([['', 'Sin área'], ...[...new Set([...areasCat(), ...(S.me.areas || []), 'OPS', 'SEC', 'SEI', 'RH', 'GEN'])].sort().map(a => [a, a + ' · ' + areaNombre(a)])], c.area)}</select></label>
+        <label class="fld"><span class="label">Tipo</span><select id="c-tipo" ${dis}>${opts(['Normativo', 'No Normativo'], c.tipo)}</select></label>
+        <label class="fld"><span class="label">Duración (horas)</span><span class="stepper"><button type="button" data-step="-0.5" ${dis} aria-label="Media hora menos">−</button><input id="c-dur" type="number" min="0" step="0.5" value="${c.duracion ?? ''}" ${dis}><button type="button" data-step="0.5" ${dis} aria-label="Media hora más">+</button></span></label>
+        <div class="fld full"><span class="label">Estado en Coursebox</span><div class="seg big" role="radiogroup" aria-label="Estado en Coursebox">${ESTADOS.map(e => `<button type="button" role="radio" data-setest="${e}" aria-checked="${e === c.estado}" ${esAdmin() ? '' : 'disabled'}>${e}</button>`).join('')}</div>
+          <span class="hint">${esAdmin() ? (id ? 'Se aplica al instante y queda en el historial.' : 'Los cursos nuevos se registran en Borrador.') : 'Lo cambia el Administrador.'}</span></div>
+      </div>
+      <div class="dest"><div class="dest-h"><span class="label">Dirigido a</span><span class="hint" id="dest-n"></span></div>
+        <div class="dest-areas" id="dest-areas"></div>
+        ${edit ? `<details class="box" id="dest-add"><summary>Agregar área o puesto${esAdmin() ? '' : ' (solo para este curso)'}</summary>
+          <div class="form-grid" style="margin-top:10px"><label class="fld"><span class="label">Área</span><input id="na-g" list="dl-grp" placeholder="Existente o nueva"><datalist id="dl-grp">${grupos.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
+          <label class="fld"><span class="label">Puesto(s), separados por coma</span><input id="na-p" placeholder="p. ej. Técnico de Mantenimiento"></label></div>
+          <div class="actions"><button class="btn secondary s" type="button" id="na-ok">Agregar y seleccionar</button></div>
+          <p class="hint">${esAdmin() ? 'Queda disponible para todos los cursos (Configuración → Áreas y puestos).' : 'Se guarda en este curso; pide al Administrador que lo agregue al catálogo.'}</p></details>` : ''}
+        <label class="fld" style="margin-top:10px"><span class="label">Otros destinatarios (separados por coma)</span><input id="c-otros" value="${esc(otros.join(', '))}" placeholder="p. ej. Todo el personal de la Gerencia" ${dis}></label>
+      </div>
+      <label class="fld"><span class="label">Notas</span><textarea id="c-notas" ${dis}>${esc(c.notas || '')}</textarea></label>
+      ${edit ? `<div class="actions"><button class="btn" type="submit">Guardar</button>${id && esAdmin() ? '<button class="btn danger" type="button" id="c-del">Eliminar del catálogo</button>' : ''}</div>` : ''}
+    </form>
+    ${id ? `
+    <section class="sec"><h3>Flujo de aprobación</h3><ol class="flujo">${FLUJO.filter(f => f !== 'Devuelto' || c.flujo === 'Devuelto').map(f => `<li class="${f === (c.flujo || 'Borrador') ? 'on' : FLUJO.indexOf(f) < FLUJO.indexOf(c.flujo || 'Borrador') && f !== 'Devuelto' ? 'done' : ''}">${f}</li>`).join('')}</ol>
+      <div class="actions">${accionesFlujo(c)}${puedeVer('fichas') ? `<a class="btn secondary s" href="#fichas/${encodeURIComponent(c.id)}">${tieneFicha(c) ? 'Ver ficha técnica' : 'Crear ficha técnica'}</a>` : ''}${puedeVer('correos') ? `<button class="btn secondary s" data-correo="lanzamiento">Correo de lanzamiento</button>` : ''}</div>
+      ${(c.historial || []).length ? `<ul class="hist">${[...c.historial].reverse().map(h => `<li><b>${esc(h.accion)}</b>${h.comentario ? ': ' + esc(h.comentario) : ''}<small>${fDate(h.fecha)} · ${esc(h.nombre || h.por)}</small></li>`).join('')}</ul>` : ''}
+    </section>
+    <section class="sec"><h3>Inscritos (${fN(r.inscritos)})</h3>
+      ${r.inscritos ? `<p class="hint">${fN(r.terminados)} terminados · ${fN(r.progreso)} en progreso · ${fN(r.sin)} sin iniciar</p><div id="t-ins"></div>` : '<p class="hint">Sin inscripciones en el reporte de Coursebox.</p>'}
+    </section>
+    ${dest.length ? `<section class="sec"><h3>Personas de los puestos destinatarios sin inscribir (${fN(faltan.length)} de ${fN(dest.length)})</h3>
+      ${faltan.length ? `<ul class="list-plain">${faltan.slice(0, 60).map(p => `<li><span>${esc(nombreCompleto(p))}<br><small class="muted">${esc(p.puesto)} · ${esc(p.email)}</small></span></li>`).join('')}</ul>${puedeVer('correos') ? '<div class="actions"><button class="btn secondary s" data-correo="invitacion">Correo de invitación a los que faltan</button></div>' : ''}` : '<p class="hint">Todas están inscritas.</p>'}</section>` : ''}` : ''}`,
+    body => {
+      const drawDest = () => {
+        const gs = [...new Set(puestos.map(p => p.grupo))];
+        $('#dest-areas', body).innerHTML = gs.length ? gs.map(g => { const l = puestos.filter(p => p.grupo === g), n = l.filter(p => selP.has(p.puesto)).length;
+          return `<details class="area-b ${n ? 'on' : ''}" ${n && n < l.length ? 'open' : ''}><summary><label class="check" onclick="event.stopPropagation()"><input type="checkbox" data-area="${esc(g)}" ${n === l.length ? 'checked' : ''} ${dis}><b>${esc(g || 'Sin área')}</b></label><span class="cnt">${n ? (n === l.length ? 'Toda el área' : n + ' de ' + l.length) : l.length + ' puestos'}</span></summary>
+            <div class="area-p">${l.map(p => `<label class="check"><input type="checkbox" data-p="${esc(p.puesto)}" ${selP.has(p.puesto) ? 'checked' : ''} ${dis}>${esc(p.puesto)}</label>`).join('')}</div></details>`; }).join('') : '<p class="hint">Aún no hay áreas ni puestos: carga la Matriz de Cursos o agrégalos abajo.</p>';
+        $$('[data-area]', body).forEach(i => { const l = puestos.filter(p => p.grupo === i.dataset.area), n = l.filter(p => selP.has(p.puesto)).length; i.indeterminate = n > 0 && n < l.length; });
+        const na = new Set(puestos.filter(p => selP.has(p.puesto)).map(p => p.grupo)).size;
+        $('#dest-n', body).textContent = selP.size ? `${selP.size} puesto${selP.size === 1 ? '' : 's'} en ${na} área${na === 1 ? '' : 's'}` : 'Ningún puesto seleccionado';
+      };
+      drawDest();
+      body.addEventListener('change', e => {
+        const t = e.target;
+        if (t.dataset.area != null) { puestos.filter(p => p.grupo === t.dataset.area).forEach(p => t.checked ? selP.add(p.puesto) : selP.delete(p.puesto)); drawDest(); }
+        else if (t.dataset.p != null) { t.checked ? selP.add(t.dataset.p) : selP.delete(t.dataset.p); drawDest(); }
+      });
+      const naOk = $('#na-ok', body); if (naOk) naOk.onclick = async () => {
+        const g = $('#na-g', body).value.trim(), ps = $('#na-p', body).value.split(',').map(x => x.trim()).filter(Boolean);
+        if (!g || !ps.length) return toast('Escribe el área y al menos un puesto.', true);
+        const nuevos = ps.filter(x => !puestos.some(p => norm(p.puesto) === norm(x))).map(x => ({ grupo: g, puesto: x }));
+        ps.forEach(x => selP.add(puestos.find(p => norm(p.puesto) === norm(x))?.puesto || x));
+        puestos = [...puestos, ...nuevos];
+        if (nuevos.length && esAdmin()) { try { await store.setConfig('puestos', [...(S.config.puestos || []), ...nuevos]); toast(`${nuevos.length} puesto${nuevos.length === 1 ? '' : 's'} agregado${nuevos.length === 1 ? '' : 's'} al catálogo.`); } catch (x) { toast(x.message, true); } }
+        else if (nuevos.length) c.puestosArea = [...(c.puestosArea || []), ...nuevos];
+        $('#na-g', body).value = ''; $('#na-p', body).value = ''; $('#dest-add', body).open = false; drawDest();
+      };
+      body.addEventListener('click', async e => {
+        const st = e.target.closest('[data-step]'); if (st) { const i = $('#c-dur', body); i.value = Math.max(0, (+i.value || 0) + +st.dataset.step); return; }
+        const se = e.target.closest('[data-setest]'); if (!se || se.getAttribute('aria-checked') === 'true') return;
+        if (!id) { $$('[data-setest]', body).forEach(b => b.setAttribute('aria-checked', b === se)); c.estado = se.dataset.setest; return; }
+        if (await cambiarEstado([S.cursos.find(x => x.id === c.id)], se.dataset.setest)) { rerender(); abrirCurso(c.id); }
+      });
+      if (r.inscritos) table($('#t-ins', body), r.filas, [
+        { k: 'n', l: 'Persona', html: f => `${esc(f.n.replace(/\s+-\s+ASUR$/i, ''))}<span class="code">${esc(f.e)}</span>` },
+        { k: 'est', l: 'Estado', v: f => estadoFila(f), html: f => badge(EST[estadoFila(f)], { T: 'ok', P: 'warn', S: '' }[estadoFila(f)]) },
+        { k: 'p', l: 'Avance', num: 1, v: f => f.p, html: f => fP(f.p) },
+        { k: 'fin', l: 'Terminó', v: f => f.fin || '', html: f => fDate(f.fin) },
+      ], { sort: 'est' });
+      $('#fc', body).addEventListener('submit', async e => {
+        e.preventDefault();
+        const cod = $('#c-cod', body).value.trim().toUpperCase(), nom = $('#c-nom', body).value.trim();
+        if (!nom) return toast('Falta el nombre.', true);
+        c.codigo = cod; c.nombre = nom; c.revision = $('#c-rev', body).value.trim() || 'Original'; c.area = $('#c-area', body).value || areaDeCodigo(cod);
+        c.tipo = $('#c-tipo', body).value; const d = $('#c-dur', body).value; c.duracion = d === '' ? null : +d;
+        const vivo = id && S.cursos.find(x => x.id === id); if (vivo) { c.estado = vivo.estado; c.flujo = vivo.flujo; c.historial = vivo.historial; c.publicado = vivo.publicado; }
+        if (!id) c.estado = 'Borrador';
+        c.puestos = [...puestos.filter(p => selP.has(p.puesto)).map(p => p.puesto), ...$('#c-otros', body).value.split(',').map(s => s.trim()).filter(Boolean)];
+        if (c.puestosArea) c.puestosArea = c.puestosArea.filter(x => c.puestos.includes(x.puesto));
+        c.notas = $('#c-notas', body).value;
+        if (!id) { c.id = cursoId(cod, nom); if (S.cursos.some(x => x.id === c.id)) return toast('Ya existe un curso con ese código.', true); if (!esAdmin() && !(S.me.areas || []).includes(c.area)) return toast('Solo puedes crear cursos de tus áreas: ' + (S.me.areas || []).join(', '), true); }
+        if (await guardar(c, id ? null : 'Curso registrado en borrador')) { if (!id) abrirCurso(c.id); else closeDrawer(); }
+      });
+      const del = $('#c-del', body); if (del) del.onclick = async () => { if (!del.classList.contains('armed')) { del.classList.add('armed'); del.textContent = 'Pulsa otra vez para eliminar'; return; } await store.del('gc_cursos', c.id); S.cursos = S.cursos.filter(x => x.id !== c.id); indexar(); closeDrawer(); rerender(); toast('Curso eliminado del catálogo.'); };
+      body.addEventListener('click', e => {
+        const b = e.target.closest('[data-flujo]'); if (b) return accionFlujo(c, b.dataset.flujo);
+        const m = e.target.closest('[data-correo]'); if (m) { sessionStorage.setItem('gc-correo-preset', JSON.stringify({ tipo: m.dataset.correo, cursos: [c.id], faltan: m.dataset.correo === 'invitacion' ? faltan.map(p => p.email) : null })); location.hash = 'correos'; }
+      });
+    });
+}
+
+// ---------- flujo ----------
+function accionesFlujo(c) {
+  const f = c.flujo || 'Borrador', rol = S.me.rol, mia = puedeEditarCurso(c), b = (k, t, cls = 'secondary') => `<button class="btn ${cls} s" data-flujo="${k}">${t}</button>`;
+  const out = [];
+  if (mia && ['Borrador', 'Devuelto'].includes(f)) out.push(b('enviar', 'Enviar a revisión', ''));
+  if ((rol === 'gerente' && mia || rol === 'admin') && f === 'En revisión') out.push(b('revisar', 'Revisar con checklist', ''));
+  if (rol === 'admin' && f === 'Aprobado') out.push(b('publicar', 'Publicar', 'ok'));
+  if (rol === 'admin' && f === 'Publicado') out.push(b('reabrir', 'Nueva revisión (regresar a borrador)'));
+  return out.join('');
+}
+async function accionFlujo(c, k) {
+  if (k === 'enviar') {
+    if (!S.fichas.some(f => f.id === c.id) && !confirm('Este curso aún no tiene ficha técnica, que el procedimiento pide al Experto. ¿Enviarlo a revisión de todos modos?')) return;
+    c.flujo = 'En revisión'; if (await guardar(c, 'Enviado a revisión del gerente')) ofrecerCorreo(c, 'revision');
+  } else if (k === 'revisar') revisar(c);
+  else if (k === 'publicar') publicar(c);
+  else if (k === 'reabrir') { c.flujo = 'Borrador'; await guardar(c, 'Regresó a borrador para una nueva revisión'); abrirCurso(c.id); }
+}
+function ofrecerCorreo(c, tipo) {
+  abrirCurso(c.id);
+  if (!puedeVer('correos')) { // sin módulo de Correos: aviso sencillo desde su propio programa de correo
+    const asunto = { revision: 'Curso para revisión', aprobado: 'Aprobación de publicación', devuelto: 'Curso devuelto con comentarios', publicado: 'Curso publicado' }[tipo] + `: ${c.codigo} ${c.nombre}`;
+    const cuerpo = `Te informo que el curso ${c.codigo} ${c.nombre} quedó en estado "${c.flujo}" en el portal de capacitación.`;
+    const m = document.createElement('p'); m.className = 'msg ok';
+    m.innerHTML = `Listo. <a href="mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}">Avisar por correo</a> a quien corresponda.`;
+    $('#dr-body').prepend(m); return;
+  }
+  const t = { revision: 'Avisa al gerente que el curso está listo para revisión.', aprobado: 'Notifica al equipo de administración del portal que el curso está aprobado.', devuelto: 'Envía la retroalimentación al Experto.', publicado: 'Avisa que el curso ya está publicado.' }[tipo];
+  const box = document.createElement('div'); box.className = 'msg ok';
+  box.innerHTML = `${esc(t)} <button class="btn s" style="margin-left:8px">Generar correo</button>`;
+  box.querySelector('button').onclick = () => { sessionStorage.setItem('gc-correo-preset', JSON.stringify({ tipo: 'flujo-' + tipo, cursos: [c.id] })); location.hash = 'correos'; };
+  $('#dr-body').prepend(box);
+}
+function revisar(c) {
+  openDrawer('Revisión gerencial', `${esc(c.codigo)} · ${esc(c.nombre)}`, `
+    <p class="lead">Valida cada criterio del checklist del procedimiento. Para aprobar deben cumplirse todos; si no, devuelve el curso al Experto con retroalimentación específica.</p>
+    <ul class="list-plain checklist">${CHECKLIST.map(([t, d], i) => `<li><label class="check"><input type="checkbox" data-i="${i}"><span><b>${t}</b><br><small class="muted">${d}</small></span></label></li>`).join('')}</ul>
+    <label class="fld sec"><span class="label">Comentarios (obligatorios para devolver)</span><textarea id="rv-com"></textarea></label>
+    <div class="actions"><button class="btn ok" id="rv-ok" disabled>Aprobar</button><button class="btn danger" id="rv-no">Devolver al Experto</button><button class="btn ghost" id="rv-back">Cancelar</button></div>`, body => {
+    const ch = $$('input[type=checkbox]', body), ok = $('#rv-ok', body);
+    body.addEventListener('change', () => ok.disabled = !ch.every(x => x.checked));
+    $('#rv-back', body).onclick = () => abrirCurso(c.id);
+    ok.onclick = async () => { c.flujo = 'Aprobado'; if (await guardar(c, 'Aprobado por el gerente', { comentario: $('#rv-com', body).value.trim(), checklist: ch.map(x => x.checked) })) ofrecerCorreo(c, 'aprobado'); };
+    $('#rv-no', body).onclick = async () => { const com = $('#rv-com', body).value.trim(); if (!com) { toast('Escribe la retroalimentación para el Experto.', true); $('#rv-com', body).focus(); return; }
+      c.flujo = 'Devuelto'; if (await guardar(c, 'Devuelto con retroalimentación', { comentario: com, checklist: ch.map(x => x.checked) })) ofrecerCorreo(c, 'devuelto'); };
+  });
+}
+function publicar(c) {
+  const ap = [...(c.historial || [])].reverse().find(h => h.accion.startsWith('Aprobado'));
+  openDrawer('Publicar curso', `${esc(c.codigo)} · ${esc(c.nombre)}`, `
+    <p class="msg ${ap ? 'ok' : 'warn'}">${ap ? `Aprobado por ${esc(ap.nombre || ap.por)} el ${fDate(ap.fecha)}.` : 'No hay registro de aprobación del gerente. El procedimiento solo permite publicar cursos con aprobación formal.'}</p>
+    <label class="check"><input type="checkbox" id="pb-tec"> Hice la verificación técnica final en Coursebox (contenido, evaluaciones, configuración).</label>
+    <label class="fld sec"><span class="label">Visibilidad en Coursebox</span><select id="pb-est">${opts(['Público', 'Restringido'], c.tipo === 'Normativo' ? 'Restringido' : 'Público')}</select></label>
+    <div class="actions"><button class="btn ok" id="pb-ok" disabled>Marcar como publicado</button><button class="btn ghost" id="pb-back">Cancelar</button></div>`, body => {
+    $('#pb-tec', body).onchange = e => $('#pb-ok', body).disabled = !e.target.checked || !ap;
+    $('#pb-back', body).onclick = () => abrirCurso(c.id);
+    $('#pb-ok', body).onclick = async () => { c.flujo = 'Publicado'; c.estado = $('#pb-est', body).value; c.publicado = hoy(); if (await guardar(c, 'Publicado en Coursebox (' + c.estado + ')')) ofrecerCorreo(c, 'publicado'); };
+  });
+}
+
+// ---------- vista Aprobación ----------
+export function aprobacion(el) {
+  const cs = S.cursos.filter(c => enAlcance(c.area));
+  const reg = cs.flatMap(c => (c.historial || []).map(h => ({ ...h, curso: c }))).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const DESC = { 'Borrador': 'El Experto lo desarrolla', 'En revisión': 'Espera revisión del Gerente', 'Devuelto': 'Con comentarios del Gerente', 'Aprobado': 'Listo para publicar', 'Publicado': 'Disponible en Coursebox' };
+  el.innerHTML = `<div class="page-title"><div><h2>Aprobación y publicación</h2><p class="lead">El Experto crea el curso en borrador y lo envía a revisión; el Gerente lo revisa con el checklist y lo aprueba o lo devuelve; el Administrador hace la verificación técnica y lo publica.</p></div>
+    <div class="actions" style="margin:0"><button class="btn secondary" id="xreg">Descargar registro</button></div></div>
+    <ol class="lanes" role="tablist" aria-label="Etapas del flujo">${FLUJO.map(f => { const n = cs.filter(c => (c.flujo || 'Borrador') === f).length; return `<li><button role="tab" class="lane ${TONO[f]} ${n ? '' : 'zero'}" data-f="${f}"><span class="v">${fN(n)}</span><span class="k">${f}</span><span class="d">${DESC[f]}</span></button></li>`; }).join('')}</ol>
+    <div class="ap-grid">
+      <section class="panel-s"><div class="card-h"><h2 id="lt">En revisión</h2><span class="hint" id="ln"></span></div><div id="lista"></div></section>
+      <section class="panel-s"><div class="card-h"><h2>Registro de aprobaciones</h2><span class="hint">${fN(reg.length)} movimientos</span></div>
+        <label class="fld" style="margin:10px 0 4px"><span class="vh">Buscar en el registro</span><input type="search" id="rq" placeholder="Buscar curso, acción o persona"></label>
+        <ul class="timeline" id="reg"></ul><p class="more" id="regmas"></p></section>
+    </div>`;
+  let sel = cs.some(c => c.flujo === 'En revisión') ? 'En revisión' : 'Borrador', lim = 25;
+  const draw = () => {
+    $('#lt').textContent = sel;
+    const l = cs.filter(c => (c.flujo || 'Borrador') === sel).sort((a, b) => col.compare(a.codigo, b.codigo));
+    $('#ln').textContent = l.length === 1 ? '1 curso' : fN(l.length) + ' cursos';
+    $('#lista').innerHTML = l.length ? `<ul class="ap-list">${l.map(c => { const u = [...(c.historial || [])].pop(); return `<li><div class="ap-main"><span class="code">${esc(c.codigo)} · ${esc(c.area)}</span><button class="cname-btn" data-id="${esc(c.id)}">${esc(c.nombre)}</button>${u ? `<small class="muted">${esc(u.accion)} · ${fDate(u.fecha)}</small>` : ''}</div>
+      <div class="ap-side">${S.fichas.some(f => f.id === c.id) ? badge('Con ficha', 'ok') : badge('Sin ficha', 'warn')}${estadoBadge(c.estado)}</div></li>`; }).join('')}</ul>` : `<p class="empty">No hay cursos en “${esc(sel)}”.</p>`;
+    $$('.lane', el).forEach(k => k.setAttribute('aria-selected', k.dataset.f === sel));
+  };
+  const drawReg = () => {
+    const q = norm($('#rq').value), l = reg.filter(h => !q || norm(`${h.accion} ${h.comentario || ''} ${h.curso.codigo} ${h.curso.nombre} ${h.nombre || h.por}`).includes(q));
+    $('#reg').innerHTML = l.slice(0, lim).map(h => `<li class="${/devuelto/i.test(h.accion) ? 'bad' : /aprobado|publicado/i.test(h.accion) ? 'ok' : ''}"><div class="tl-h"><b>${esc(h.accion)}</b><small>${fDate(h.fecha)}</small></div>
+      <button class="cname-btn" data-id="${esc(h.curso.id)}"><span class="code" style="display:inline">${esc(h.curso.codigo)}</span> ${esc(h.curso.nombre)}</button>
+      ${h.comentario ? `<p class="tl-c">${esc(h.comentario)}</p>` : ''}<small class="muted">${esc(h.nombre || h.por)}</small></li>`).join('') || '<li class="muted">Sin movimientos.</li>';
+    $('#regmas').innerHTML = l.length > lim ? `<button class="btn secondary s" id="mas">Mostrar más (${fN(l.length - lim)})</button>` : '';
+  };
+  draw(); drawReg();
+  $('#rq').oninput = () => { lim = 25; drawReg(); };
+  el.addEventListener('click', e => { const k = e.target.closest('[data-f]'); if (k) { sel = k.dataset.f; draw(); } const b = e.target.closest('[data-id]'); if (b) abrirCurso(b.dataset.id); if (e.target.closest('#mas')) { lim += 50; drawReg(); } });
+  $('#xreg').onclick = () => xlsxDownload('Registro_aprobaciones.xlsx', { Registro: [['Fecha', 'Código', 'Curso', 'Área', 'Acción', 'Comentario', 'Por', ...CHECKLIST.map(x => x[0])], ...reg.map(h => [fDate(h.fecha), h.curso.codigo, h.curso.nombre, h.curso.area, h.accion, h.comentario || '', h.nombre || h.por, ...(h.checklist || []).map(v => v ? 'Sí' : 'No')])] });
+}
+
+function exportarMatriz() {
+  const puestos = S.config.puestos || [];
+  const cs = S.cursos.filter(c => enAlcance(c.area)).sort((a, b) => col.compare(a.codigo + a.nombre, b.codigo + b.nombre));
+  xlsxDownload('Matriz_de_Cursos_' + hoy() + '.xlsx', { Matriz: [
+    ['', '', '', '', '', '', '', '', ...puestos.map(p => p.grupo)],
+    ['Cursos', 'Tipo', 'Estado', 'Flujo', 'Duración (Hrs)', 'Ficha Técnica', 'Inscritos', 'Terminados', ...puestos.map(p => p.puesto)],
+    ...cs.map(c => { const r = resumenCurso(c); return [`${c.codigo} ${c.nombre}`.trim(), c.tipo, c.estado, c.flujo || 'Borrador', c.duracion ?? '', tieneFicha(c) ? 'Si' : 'No', r.inscritos, r.terminados, ...puestos.map(p => (c.puestos || []).includes(p.puesto) ? 'X' : '')]; })] });
+}

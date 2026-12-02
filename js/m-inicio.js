@@ -1,0 +1,187 @@
+// Inicio: tablero con el estado de la capacitación (los archivos se cargan en Configuración → Fuentes de datos)
+import { $, esc, fN, fP, toast, readText, splitCodigo, areaDeCodigo, norm, pl, fDate, areaNombre, col } from './util.js';
+import { S, DEMO, store, esAdmin, enAlcance, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, personaDesdeFila, estadoFila } from './datos.js';
+
+export const rerender = () => window.dispatchEvent(new Event('gc:render'));
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const FLUJO = ['Borrador', 'En revisión', 'Devuelto', 'Aprobado', 'Publicado'];
+let serieMes = 'i'; // i = inscripciones, fin = cursos terminados
+
+export default function inicio(el) {
+  const cs = S.cursos.filter(c => enAlcance(c.area)), rol = S.me.rol;
+  const R = new Map(cs.map(c => [c.id, resumenCurso(c)]));
+  const sum = k => cs.reduce((a, c) => a + R.get(c.id)[k], 0);
+  const ins = sum('inscritos'), ter = sum('terminados'), pro = sum('progreso'), sin = ins - ter - pro;
+  const pub = cs.filter(c => c.estado === 'Público').length, res = cs.filter(c => c.estado === 'Restringido').length, bor = cs.length - pub - res;
+  const sinFicha = cs.filter(c => !S.fichas.some(f => f.id === c.id));
+  const by = k => cs.filter(c => (c.flujo || 'Borrador') === k).length;
+  const dup = duplicados(), nombre = (S.me.nombre || '').split(' ')[0];
+  const fechaRep = S.reporte ? fDate(S.reporte.fecha || S.reporte.generado) : '';
+  const hoyTxt = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const alcance = rol === 'admin' ? 'Toda la capacitación de la Gerencia' : (S.me.areas || []).length && rol !== 'consulta' ? 'Cursos de tus áreas: ' + S.me.areas.join(', ') : 'Toda la capacitación';
+
+  // pendientes
+  const pend = [];
+  if (by('En revisión') && puedeVer('aprobacion')) pend.push([pl(by('En revisión'), 'curso espera', 'cursos esperan') + ' revisión del gerente', '#aprobacion', 'Revisar', 'warn']);
+  if (by('Aprobado') && esAdmin()) pend.push([pl(by('Aprobado'), 'curso aprobado', 'cursos aprobados') + ' por publicar', '#aprobacion', 'Publicar', 'info']);
+  if (by('Devuelto')) pend.push([pl(by('Devuelto'), 'curso devuelto', 'cursos devueltos') + ' con comentarios', '#aprobacion', 'Ver', 'bad']);
+  if (sinFicha.length && puedeVer('fichas')) pend.push([pl(sinFicha.length, 'curso', 'cursos') + ' sin ficha técnica', '#fichas', 'Crear fichas', '']);
+  if (IX.sinCatalogo.length && esAdmin()) pend.push([pl(IX.sinCatalogo.length, 'curso del reporte no está', 'cursos del reporte no están') + ' en el catálogo', '#cursos', 'Revisar', '']);
+  if (dup.length && puedeVer('personas')) pend.push([pl(dup.length, 'persona tiene', 'personas tienen') + ' más de una cuenta', '#personas', 'Ver', '']);
+  const sinPuesto = S.personas.filter(p => !p.puesto).length;
+  if (sinPuesto && esAdmin() && S.personas.length) pend.push([pl(sinPuesto, 'persona no tiene', 'personas no tienen') + ' puesto capturado', '#personas', 'Completar', '']);
+
+  // actividad reciente (flujo de aprobación)
+  const act = cs.flatMap(c => (c.historial || []).map(h => ({ ...h, c }))).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
+  // top cursos por inscritos
+  const top = cs.filter(c => R.get(c.id).inscritos).sort((a, b) => R.get(b.id).inscritos - R.get(a.id).inscritos).slice(0, 8);
+  const maxTop = Math.max(1, ...top.map(c => R.get(c.id).inscritos));
+  // por área
+  const areas = [...new Set(cs.map(c => c.area || '—'))].map(a => { const l = cs.filter(c => (c.area || '—') === a); const i = l.reduce((s, c) => s + R.get(c.id).inscritos, 0), t = l.reduce((s, c) => s + R.get(c.id).terminados, 0); return { a, n: l.length, act: l.filter(c => c.estado !== 'Borrador').length, i, t }; }).sort((x, y) => y.i - x.i || col.compare(x.a, y.a));
+
+  const vacio = !S.cursos.length;
+  el.innerHTML = `
+  <section class="hero">
+    <div class="hero-txt"><p class="hero-k">${esc(hoyTxt)}</p><h2>${nombre ? 'Hola, ' + esc(nombre) : 'Bienvenido'}</h2><p>${esc(alcance)}.${fechaRep ? ` Avance de Coursebox al <b>${fechaRep}</b>.` : ''}</p></div>
+    <div class="hero-big" ${ins ? `data-tip="<b>${fN(ter)}</b> de <b>${fN(ins)}</b> inscripciones terminadas" tabindex="0"` : ''}>
+      <svg viewBox="0 0 120 120" class="ring" aria-hidden="true"><circle cx="60" cy="60" r="50" class="ring-bg"/><circle cx="60" cy="60" r="50" class="ring-fg" stroke-dasharray="${(ins ? ter / ins : 0) * 314.16} 314.16" transform="rotate(-90 60 60)"/></svg>
+      <div><span class="v">${ins ? fP(ter / ins) : '—'}</span><span class="k">de las inscripciones terminadas</span></div></div>
+    <div class="hero-acts">
+      ${puedeVer('cursos') && (esAdmin() || ['gerente', 'experto'].includes(rol)) ? '<a class="btn taxi" href="#cursos/nuevo">Nuevo curso</a>' : ''}
+      ${puedeVer('fichas') && rol !== 'consulta' ? '<a class="btn ghost-l" href="#fichas">Subir ficha técnica</a>' : ''}
+      ${puedeVer('correos') ? '<a class="btn ghost-l" href="#correos">Generar correo</a>' : ''}
+      ${esAdmin() ? '<a class="btn ghost-l" href="#config/fuentes">Actualizar datos</a>' : ''}
+    </div>
+  </section>
+  ${vacio ? `<div class="empty-card"><h3>Aún no hay cursos en el portal</h3><p>${esAdmin() ? 'Empieza cargando la Matriz de Cursos y el exporte de usuarios de Coursebox.' : 'Un administrador debe cargar la Matriz de Cursos.'}</p>${esAdmin() ? '<a class="btn" href="#config/fuentes">Ir a Fuentes de datos</a>' : ''}</div>` : ''}
+  <div class="tiles">
+    ${tile(fN(cs.length), 'Cursos en catálogo', `${fN(pub)} públicos · ${fN(res)} restringidos · ${fN(bor)} en borrador`, '#cursos', 'book')}
+    ${tile(fN(pub + res), 'Activos en Coursebox', pct(pub + res, cs.length) + ' del catálogo', '#cursos', 'play')}
+    ${tile(fN(S.personas.length), 'Personas en la plataforma', S.personas.length ? `${fN(S.personas.filter(p => /@asur\.com\.mx$/i.test(p.email)).length)} con correo @asur.com.mx` : 'Carga el exporte de usuarios', puedeVer('personas') ? '#personas' : '', 'users')}
+    ${tile(fN(ins), 'Inscripciones', `${fN(ter)} terminadas · ${fN(pro)} en progreso`, '', 'check')}
+    ${puedeVer('fichas') ? tile(fN(cs.length - sinFicha.length), 'Con ficha técnica', sinFicha.length ? `${fN(sinFicha.length)} pendientes` : 'Todas listas', '#fichas', 'doc', sinFicha.length ? 'warn' : '') : ''}
+  </div>
+  <div class="dash">
+    <section class="card span2"><div class="card-h"><h3>Avance de las inscripciones</h3><span class="hint">${fN(ins)} inscripciones en ${fN(top.length ? cs.filter(c => R.get(c.id).inscritos).length : 0)} cursos</span></div>
+      ${ins ? `${stack([[ter, 'T', 'Terminado'], [pro, 'P', 'En progreso'], [sin, 'S', 'Sin iniciar']], ins, true)}
+      <div class="legend">${[['T', 'Terminado', ter], ['P', 'En progreso', pro], ['S', 'Sin iniciar', sin]].map(([k, l, n]) => `<span><i class="sw st-${k}"></i>${l} <b>${fN(n)}</b> <small class="muted">${fP(n / ins)}</small></span>`).join('')}</div>` : '<p class="empty">Sin datos del reporte de Coursebox.</p>'}</section>
+    <section class="card"><div class="card-h"><h3>Flujo de aprobación</h3>${puedeVer('aprobacion') ? '<a href="#aprobacion" class="hint">Ver todo</a>' : ''}</div>
+      <ol class="pipe">${FLUJO.map(f => `<li class="${f === 'Devuelto' && by(f) ? 'bad' : f === 'En revisión' && by(f) ? 'warn' : ''}"><span class="n">${fN(by(f))}</span><span class="l">${f}</span></li>`).join('')}</ol></section>
+    <section class="card span2"><div class="card-h"><h3>Cursos con más inscritos</h3><a href="#cursos" class="hint">Ver catálogo</a></div>
+      ${top.length ? `<ul class="hbars">${top.map(c => { const r = R.get(c.id); return `<li><a class="hb-name" href="#cursos/${encodeURIComponent(c.id)}" title="${esc(c.codigo + ' ' + c.nombre)}"><span class="code">${esc(c.codigo)}</span>${esc(c.nombre)}</a>
+        <div class="hb-bar" style="width:${(r.inscritos / maxTop * 100).toFixed(1)}%">${stack([[r.terminados, 'T', 'Terminado'], [r.progreso, 'P', 'En progreso'], [r.sin, 'S', 'Sin iniciar']], r.inscritos, false, c.nombre)}</div>
+        <span class="hb-v"><b>${fN(r.inscritos)}</b> <small class="muted">${fP(r.terminados / r.inscritos)} term.</small></span></li>`; }).join('')}</ul>
+        <div class="legend">${[['T', 'Terminado'], ['P', 'En progreso'], ['S', 'Sin iniciar']].map(([k, l]) => `<span><i class="sw st-${k}"></i>${l}</span>`).join('')}</div>` : '<p class="empty">Sin inscripciones en el reporte.</p>'}</section>
+    <section class="card"><div class="card-h"><h3>Pendientes</h3></div>
+      ${pend.length ? `<ul class="todo">${pend.map(([t, h, b, tone]) => `<li class="${tone}"><span>${t}</span><a class="btn secondary s" href="${h}">${b}</a></li>`).join('')}</ul>` : '<p class="ok-note">Nada pendiente. Todo al día.</p>'}</section>
+    <section class="card span2"><div class="card-h"><h3>${serieMes === 'i' ? 'Inscripciones' : 'Cursos terminados'} por mes</h3>
+      <div class="seg" role="group" aria-label="Serie"><button data-serie="i" aria-pressed="${serieMes === 'i'}">Inscripciones</button><button data-serie="fin" aria-pressed="${serieMes === 'fin'}">Terminados</button></div></div>
+      ${columnas(cs)}</section>
+    <section class="card"><div class="card-h"><h3>Actividad reciente</h3></div>
+      ${act.length ? `<ul class="feed">${act.map(h => `<li><span class="dot"></span><div><b>${esc(h.accion)}</b><a href="#cursos/${encodeURIComponent(h.c.id)}">${esc(h.c.codigo || h.c.nombre)}</a><small>${fDate(h.fecha)} · ${esc(h.nombre || h.por)}</small></div></li>`).join('')}</ul>` : '<p class="empty">Sin movimientos en el flujo de aprobación.</p>'}</section>
+    <section class="card span3"><div class="card-h"><h3>Por área</h3></div>
+      ${areas.length ? `<div class="tw"><table><thead><tr><th>Área</th><th class="num">Cursos</th><th class="num">Activos</th><th class="num">Inscripciones</th><th>Terminado</th></tr></thead><tbody>${areas.map(a => `<tr><td class="first"><b>${esc(a.a)}</b> <span class="muted">${esc(areaNombre(a.a))}</span></td><td class="num">${fN(a.n)}</td><td class="num">${fN(a.act)}</td><td class="num">${fN(a.i)}</td>
+        <td><div class="minibar" ${a.i ? `data-tip="<b>${esc(esc(a.a))}</b>\n${fN(a.t)} de ${fN(a.i)} terminadas" tabindex="0"` : ''}><span style="width:${a.i ? (a.t / a.i * 100).toFixed(1) : 0}%"></span></div><small>${a.i ? fP(a.t / a.i) : '—'}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Sin cursos.</p>'}</section>
+  </div>`;
+  el.addEventListener('click', e => { const b = e.target.closest('[data-serie]'); if (b) { serieMes = b.dataset.serie; rerender(); } });
+}
+
+const pct = (a, b) => b ? fP(a / b) : '—';
+const ICON = {
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5"/>',
+  play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>',
+  doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+};
+function tile(v, k, sub, href, ic, tone = '') {
+  const tag = href ? 'a' : 'div';
+  return `<${tag} class="tile ${tone}" ${href ? `href="${href}"` : ''}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[ic]}</svg><span class="v">${v}</span><span class="k">${k}</span><span class="s">${sub}</span></${tag}>`;
+}
+// barra apilada Terminado / En progreso / Sin iniciar (con globo por segmento)
+function stack(parts, total, big, titulo = '') {
+  return `<div class="stack ${big ? 'big' : ''}">${parts.filter(([n]) => n > 0).map(([n, k, l]) => `<span class="st-${k}" style="flex:${n}" data-tip="${titulo ? "<b>" + esc(esc(titulo)) + "</b>\n" : ""}${l}: <b>${fN(n)}</b> (${fP(n / total)})" tabindex="0">${big && n / total > 0.08 ? fP(n / total) : ''}</span>`).join('')}</div>`;
+}
+// columnas por mes (últimos 12 meses)
+function columnas(cs) {
+  const filas = cs.flatMap(c => IX.porCurso.get(c.id) || []);
+  const d = new Date(); d.setDate(1); const meses = [];
+  for (let i = 11; i >= 0; i--) { const m = new Date(d.getFullYear(), d.getMonth() - i, 1); meses.push({ k: m.toISOString().slice(0, 7), l: MESES[m.getMonth()], y: m.getFullYear(), n: 0 }); }
+  const ix = new Map(meses.map(m => [m.k, m]));
+  filas.forEach(f => { const v = serieMes === 'i' ? f.i : (estadoFila(f) === 'T' ? f.fin : ''); const m = v && ix.get(v.slice(0, 7)); if (m) m.n++; });
+  const max = Math.max(...meses.map(m => m.n));
+  if (!max) return '<p class="empty">Sin registros en los últimos 12 meses.</p>';
+  const tope = Math.ceil(max / 5) * 5 || 5, ticks = [0, tope / 2, tope];
+  const lbl = serieMes === 'i' ? 'inscripciones' : 'cursos terminados';
+  return `<div class="cols" role="img" aria-label="${esc(lbl)} por mes, últimos 12 meses">
+    <div class="cols-y">${ticks.slice().reverse().map(t => `<span>${fN(t)}</span>`).join('')}</div>
+    <div class="cols-plot">${ticks.map(t => `<i class="gl" style="bottom:${t / tope * 100}%"></i>`).join('')}
+      ${meses.map(m => `<div class="col" data-tip="<b>${m.l} ${m.y}</b>\n${fN(m.n)} ${lbl}" tabindex="0"><span class="bar" style="height:${(m.n / tope * 100).toFixed(1)}%">${m.n === max ? `<em>${fN(m.n)}</em>` : ''}</span><small>${m.l}</small></div>`).join('')}</div></div>
+    <details class="tbl-view"><summary>Ver como tabla</summary><table><thead><tr><th>Mes</th><th class="num">${lbl[0].toUpperCase() + lbl.slice(1)}</th></tr></thead><tbody>${meses.map(m => `<tr><td>${m.l} ${m.y}</td><td class="num">${fN(m.n)}</td></tr>`).join('')}</tbody></table></details>`;
+}
+
+// personas con más de una cuenta (mismo nombre normalizado)
+export function duplicados() {
+  const m = new Map();
+  S.personas.forEach(p => { const k = norm(p.nombre + ' ' + p.apellidos).split(' ').slice(0, 3).join(' '); if (!m.has(k)) m.set(k, []); m.get(k).push(p); });
+  return [...m.values()].filter(a => a.length > 1);
+}
+
+// ---------- Matriz de Cursos ----------
+export async function importarMatriz(file) {
+  if (!file) return;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer()); const ws = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+    const hi = aoa.findIndex(r => r && r.some(v => String(v || '').trim() === 'Cursos'));
+    if (hi < 0) throw new Error('No encontré la columna “Cursos” en la primera hoja.');
+    const h = aoa[hi].map(v => String(v ?? '').trim()), g = (aoa[hi - 1] || []).map(v => String(v ?? '').trim());
+    const iC = h.indexOf('Cursos'), iT = h.indexOf('Tipo'), iE = h.indexOf('Estado'), iD = h.findIndex(x => /^Duraci/.test(x)), iF = h.findIndex(x => /^Ficha/.test(x));
+    const first = Math.max(iC, iT, iE, iD, iF) + 1;
+    const puestos = []; let grupo = '';
+    for (let j = first; j < h.length; j++) { if (g[j]) grupo = g[j]; if (h[j]) puestos.push({ grupo, puesto: h[j], j }); }
+    const existentes = new Map(S.cursos.map(c => [c.id, c])); const nuevos = []; let n = 0, upd = 0;
+    for (const r of aoa.slice(hi + 1)) {
+      const txt = String(r?.[iC] ?? '').trim(); if (!txt) continue;
+      const sp = splitCodigo(txt), id = cursoId(sp.codigo, sp.nombre), prev = existentes.get(id);
+      const estado = String(r[iE] || 'Borrador').trim();
+      const c = { ...(prev || nuevoCurso({ flujo: estado === 'Borrador' ? 'Borrador' : 'Publicado' })), id, codigo: sp.codigo, nombre: sp.nombre || txt, area: areaDeCodigo(sp.codigo),
+        tipo: String(r[iT] || 'No Normativo').trim(), estado, duracion: r[iD] == null || r[iD] === '' ? null : +r[iD],
+        puestos: puestos.filter(p => String(r[p.j] || '').trim()).map(p => p.puesto), fichaMatriz: /^s/i.test(String(r[iF] || '')) };
+      if (prev && prev.flujo && prev.flujo !== 'Borrador' && prev.flujo !== 'Publicado') c.flujo = prev.flujo;
+      if (prev && estado !== 'Borrador' && prev.flujo === 'Borrador') c.flujo = 'Publicado';
+      prev ? upd++ : n++; nuevos.push(c);
+    }
+    await store.saveMany('gc_cursos', nuevos);
+    // puestos de la matriz + los que se agregaron en el portal y no vienen en el archivo
+    const deMatriz = puestos.map(({ grupo, puesto }) => ({ grupo, puesto }));
+    const extra = (S.config.puestos || []).filter(p => !deMatriz.some(x => norm(x.puesto) === norm(p.puesto)));
+    await store.setConfig('puestos', [...deMatriz, ...extra]);
+    const { marcarFuente } = await import('./m-config.js'); await marcarFuente('matriz', file.name);
+    S.cursos = await store.list('gc_cursos'); indexar();
+    toast(`Catálogo actualizado: ${n} cursos nuevos, ${upd} actualizados, ${puestos.length} puestos.`); rerender();
+  } catch (e) { console.error(e); toast('No se pudo leer la matriz: ' + e.message, true); }
+}
+
+// ---------- Usuarios de Coursebox ----------
+export async function importarUsuarios(file) {
+  if (!file) return;
+  try {
+    const { parseCSV } = await import('./util.js');
+    const rows = parseCSV(await readText(file)).filter(r => r.some(x => x.trim()));
+    const h = rows[0].map(x => x.trim().toLowerCase()); const ix = n => h.findIndex(x => x.startsWith(n));
+    const iF = ix('firstname'), iL = ix('lastname'), iE = ix('email'), iEm = ix('empresa'), iP = ix('puesto');
+    if (iE < 0) throw new Error('El archivo no tiene columna Email.');
+    const prev = new Map(S.personas.map(p => [p.id, p])); const out = []; let n = 0;
+    for (const r of rows.slice(1)) {
+      const email = (r[iE] || '').trim().toLowerCase(); if (!email) continue;
+      const p0 = prev.get(email);
+      const p = personaDesdeFila({ email, nombre: r[iF], apellidos: r[iL], empresa: (r[iEm] || '').trim() || p0?.empresa, puesto: (r[iP] || '').trim() || p0?.puesto, grupo: p0?.grupo, area: p0?.area, tia: p0?.tia, origen: 'Coursebox', alta: p0?.alta });
+      if (!p0) n++; out.push({ ...p0, ...p, enCoursebox: true });
+    }
+    await store.saveMany('gc_personas', out);
+    S.personas = await store.list('gc_personas');
+    const { marcarFuente } = await import('./m-config.js'); await marcarFuente('usuarios', file.name);
+    toast(`Usuarios importados: ${out.length} (${n} nuevos).`); rerender();
+  } catch (e) { console.error(e); toast('No se pudo leer el archivo: ' + e.message, true); }
+}

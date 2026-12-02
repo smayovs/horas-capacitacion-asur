@@ -1,0 +1,211 @@
+// Estado, acceso a datos (Supabase o modo demostración local) y permisos
+import { norm, splitCodigo, areaDeCodigo, parseCSV, cleanNombre, setAreas } from './util.js';
+
+export const SB_URL = 'https://aepiqogklpqkfjicwqlx.supabase.co';
+export const SB_KEY = 'sb_publishable_OFn3e7Hc6i7_1m0j7KVPIA_EA9cEIY6';
+export const DOMAIN = '@asur.com.mx';
+export const DEMO = /[?&]demo\b/.test(location.search);
+
+// ---------- módulos y permisos ----------
+export const MODULOS = [
+  ['inicio', 'Inicio'], ['cursos', 'Cursos'], ['aprobacion', 'Aprobación'], ['fichas', 'Fichas'],
+  ['personas', 'Personas'], ['altas', 'Altas'], ['correos', 'Correos'], ['horas', 'Horas'], ['config', 'Configuración'],
+];
+export const ROLES = { admin: 'Administrador', gerente: 'Gerente', experto: 'Experto', consulta: 'Consulta' };
+export const PERMISOS_BASE = {
+  gerente: ['inicio', 'cursos', 'aprobacion', 'fichas', 'personas', 'altas', 'correos', 'horas'],
+  experto: ['inicio', 'cursos', 'aprobacion', 'fichas', 'personas', 'horas'],
+  consulta: ['inicio', 'cursos', 'fichas', 'personas', 'horas'],
+};
+export const S = { me: null, cursos: [], fichas: [], personas: [], altas: [], correos: [], config: {}, reporte: null, perfiles: [] };
+
+export const esAdmin = () => S.me?.rol === 'admin';
+export const permisos = () => ({ ...PERMISOS_BASE, ...(S.config.permisos || {}) });
+export function puedeVer(mod, me = S.me) {
+  if (!me) return false;
+  if (me.rol === 'admin') return true;
+  if (mod === 'config') return false; // Configuración (incluye usuarios) es solo del Administrador
+  const extra = (me.modulos || {})[mod];
+  if (extra === true || extra === false) return extra;
+  return (permisos()[me.rol] || []).includes(mod);
+}
+// alcance: admin y consulta ven todo; gerente y experto, sus áreas
+export const enAlcance = area => !S.me || ['admin', 'consulta'].includes(S.me.rol) || (S.me.areas || []).includes(area);
+export const puedeEditarCurso = c => esAdmin() || (['gerente', 'experto'].includes(S.me?.rol) && (S.me.areas || []).includes(c.area));
+
+// ---------- almacenamiento ----------
+export let sb = null;
+const LS = t => 'gc-demo-' + t;
+const lsGet = t => { try { return JSON.parse(localStorage.getItem(LS(t)) || '{}'); } catch { return {}; } };
+const lsSet = (t, o) => localStorage.setItem(LS(t), JSON.stringify(o));
+const CON_AREA = ['gc_cursos', 'gc_fichas'];
+
+export const store = {
+  async list(t) {
+    if (DEMO) return Object.values(lsGet(t));
+    const cols = 'id,datos,actualizado,actualizado_por' + (CON_AREA.includes(t) ? ',area' : '');
+    const out = []; let from = 0;
+    for (;;) { // de 1000 en 1000
+      const { data, error } = await sb.from(t).select(cols).range(from, from + 999);
+      if (error) throw error;
+      data.forEach(r => out.push({ ...r.datos, id: r.id, area: r.area ?? r.datos.area, _upd: r.actualizado, _por: r.actualizado_por }));
+      if (data.length < 1000) break; from += 1000;
+    }
+    return out;
+  },
+  async save(t, obj) {
+    const { _upd, _por, ...datos } = obj;
+    if (DEMO) { const o = lsGet(t); o[obj.id] = { ...datos, _upd: new Date().toISOString(), _por: S.me.email }; lsSet(t, o); return o[obj.id]; }
+    const row = { id: obj.id, datos }; if (CON_AREA.includes(t)) row.area = obj.area || '';
+    const { error } = await sb.from(t).upsert(row); if (error) throw error;
+    return obj;
+  },
+  async saveMany(t, list) {
+    if (DEMO) { const o = lsGet(t); list.forEach(x => { const { _upd, _por, ...d } = x; o[x.id] = { ...d, _upd: new Date().toISOString(), _por: S.me.email }; }); lsSet(t, o); return; }
+    for (let i = 0; i < list.length; i += 500) {
+      const rows = list.slice(i, i + 500).map(x => { const { _upd, _por, ...datos } = x; const r = { id: x.id, datos }; if (CON_AREA.includes(t)) r.area = x.area || ''; return r; });
+      const { error } = await sb.from(t).upsert(rows); if (error) throw error;
+    }
+  },
+  async del(t, id) {
+    if (DEMO) { const o = lsGet(t); delete o[id]; lsSet(t, o); return; }
+    const { error } = await sb.from(t).delete().eq('id', id); if (error) throw error;
+  },
+  async getConfig() {
+    if (DEMO) return lsGet('gc_config');
+    const { data, error } = await sb.from('gc_config').select('clave,valor'); if (error) throw error;
+    return Object.fromEntries(data.map(r => [r.clave, r.valor]));
+  },
+  async setConfig(clave, valor) {
+    S.config[clave] = valor;
+    if (DEMO) { const o = lsGet('gc_config'); o[clave] = valor; lsSet('gc_config', o); return; }
+    const { error } = await sb.from('gc_config').upsert({ clave, valor }); if (error) throw error;
+  },
+  async getReporte() {
+    if (DEMO) { try { return JSON.parse(localStorage.getItem('gc-demo-reporte') || 'null'); } catch { return null; } }
+    const { data, error } = await sb.from('reporte').select('datos,generado').eq('id', 1).maybeSingle();
+    if (error) throw error; return data ? data.datos : null;
+  },
+  async setReporteDemo(datos) { localStorage.setItem('gc-demo-reporte', JSON.stringify(datos)); },
+  async perfiles() {
+    if (DEMO) { const o = lsGet('perfiles'); return Object.values(o); }
+    const { data, error } = await sb.from('perfiles').select('email,nombre,rol,areas,modulos,creado,creado_por,codigo,codigo_vence').order('rol').order('email');
+    if (error) throw error; return data;
+  },
+  async savePerfil(p, nuevo) {
+    if (DEMO) { const o = lsGet('perfiles'); o[p.email] = { ...o[p.email], ...p }; lsSet('perfiles', o); return; }
+    const { codigo, codigo_vence, creado, ...row } = p;
+    const q = nuevo ? sb.from('perfiles').insert({ ...row, creado_por: S.me.email }) : sb.from('perfiles').update(row).eq('email', p.email);
+    const { error } = await q; if (error) throw error;
+  },
+  async delPerfil(email) {
+    if (DEMO) { const o = lsGet('perfiles'); delete o[email]; lsSet('perfiles', o); return; }
+    const { error } = await sb.from('perfiles').delete().eq('email', email); if (error) throw error;
+  },
+  async nuevoCodigo(email) {
+    if (DEMO) return 'DEMO2345';
+    const { data, error } = await sb.rpc('nuevo_codigo', { p_email: email }); if (error) throw error; return data;
+  },
+};
+
+export function initSupabase() {
+  if (DEMO || typeof supabase === 'undefined') return null;
+  sb = supabase.createClient(SB_URL, SB_KEY, { auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } });
+  return sb;
+}
+
+export async function cargarTodo() {
+  const [cursos, fichas, personas, config, reporte] = await Promise.all([
+    store.list('gc_cursos'), store.list('gc_fichas'), store.list('gc_personas'), store.getConfig(), store.getReporte().catch(() => null)]);
+  Object.assign(S, { cursos, fichas, personas, config, reporte });
+  S.altas = puedeVer('altas') ? await store.list('gc_altas').catch(() => []) : [];
+  // gc_correos guarda textos de correos y grupos de personas; lo leen Administrador y Gerente
+  S.correos = ['admin', 'gerente'].includes(S.me?.rol) ? await store.list('gc_correos').catch(() => []) : [];
+  setAreas(S.config.areas);
+  indexar();
+}
+
+// ---------- cursos: id estable ----------
+export function cursoId(codigo, nombre) {
+  if (codigo && !/-X+$/i.test(codigo)) return codigo.toUpperCase();
+  return (codigo || 'SIN') + '-' + norm(nombre).replace(/[^a-z0-9]+/g, '-').slice(0, 50);
+}
+export const nuevoCurso = (o = {}) => ({ codigo: '', nombre: '', area: '', tipo: 'No Normativo', estado: 'Borrador', flujo: 'Borrador', duracion: null, revision: 'Original', puestos: [], historial: [], ...o });
+
+// ---------- reporte de Coursebox (mismo formato que Horas) ----------
+// índice: por curso del catálogo → filas del reporte; por correo → inscripciones
+export const IX = { porCurso: new Map(), porCorreo: new Map(), sinCatalogo: [] };
+export function indexar() {
+  IX.porCurso = new Map(); IX.porCorreo = new Map(); IX.sinCatalogo = [];
+  const porCod = new Map(S.cursos.map(c => [c.codigo, c])), porNom = new Map(S.cursos.map(c => [norm(c.nombre), c]));
+  const vistos = new Map();
+  for (const rc of S.reporte?.cursos || []) {
+    const sp = splitCodigo(rc.nombre);
+    const c = (sp.codigo && !/-X+$/.test(sp.codigo) && porCod.get(sp.codigo)) || porNom.get(norm(sp.nombre)) || porNom.get(norm(rc.nombre));
+    const key = c ? c.id : 'rep:' + norm(rc.nombre);
+    if (!c) IX.sinCatalogo.push({ ...sp, nombreReporte: rc.nombre, filas: rc.filas.length, duracion: rc.duracion });
+    // el mismo curso puede venir dos veces en el reporte: se unen sin duplicar personas
+    const m = vistos.get(key) || new Map(); vistos.set(key, m);
+    rc.filas.forEach(f => { const k = (f.e || f.n).toLowerCase(); const prev = m.get(k); if (!prev || (f.p || 0) > (prev.p || 0)) m.set(k, f); });
+  }
+  for (const [key, m] of vistos) {
+    const filas = [...m.values()]; IX.porCurso.set(key, filas);
+    filas.forEach(f => { const e = (f.e || '').toLowerCase(); if (!e) return; if (!IX.porCorreo.has(e)) IX.porCorreo.set(e, []); IX.porCorreo.get(e).push({ curso: key, ...f }); });
+  }
+}
+export const estadoFila = f => (f.r === 'completed' || f.p >= 0.999) ? 'T' : (f.r === 'in_progress' || f.p > 0) ? 'P' : 'S';
+export const EST = { T: 'Terminado', P: 'En progreso', S: 'Sin iniciar' };
+export function resumenCurso(c) {
+  const f = IX.porCurso.get(c.id) || []; const t = f.filter(x => estadoFila(x) === 'T').length, p = f.filter(x => estadoFila(x) === 'P').length;
+  return { inscritos: f.length, terminados: t, progreso: p, sin: f.length - t - p, filas: f };
+}
+
+// parser del reporte all-courses (copiado de Horas para el modo demostración)
+function pct(x) { x = String(x || '').replace('%', '').replace(/ /g, '').trim(); const n = parseFloat(x.replace(',', '.')); return isNaN(n) ? null : n / 100; }
+function insISO(s) { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec((s || '').trim()); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; const d = new Date(s); return isNaN(d) ? '' : d.toISOString().slice(0, 10); }
+export function parseReporte(text) {
+  const rows = parseCSV(text), starts = [];
+  rows.forEach((r, i) => { if (/^learning name$/i.test((r[0] || '').trim())) starts.push(i); });
+  if (!starts.length) throw new Error('No parece un reporte de Coursebox: no se encontró ninguna fila “Learning Name”.');
+  const cursos = starts.map((s, k) => {
+    const blk = rows.slice(s, k + 1 < starts.length ? starts[k + 1] : rows.length), meta = {}; let hi = -1;
+    for (let i = 0; i < blk.length; i++) { const c = blk[i].map(x => x.trim()); if (c.includes('Enrolled by Channels') || (c.includes('Result') && (c.includes('Completion') || c.includes('Grade')))) { hi = i; break; } meta[(blk[i][0] || '').trim().toLowerCase()] = (blk[i][1] || '').trim(); }
+    const h = hi >= 0 ? blk[hi].map(c => c.trim()) : [], ix = (n, d) => { const j = h.indexOf(n); return j < 0 ? d : j; };
+    const iCh = ix('Enrolled by Channels', 4), iE = ix('Enrolled at', 6), iR = ix('Result', 7), iC = h.indexOf('Completion'), iFin = h.indexOf('Course completion date');
+    const filas = [], vistos = new Set();
+    for (let i = hi + 1; hi >= 0 && i < blk.length; i++) {
+      const r = blk[i], n = (r[1] || '').trim(), e = (r[3] || '').trim(); if (!n) continue;
+      const key = (e || n).toLowerCase(); if (vistos.has(key)) continue; vistos.add(key);
+      const res = (r[iR] || '').trim(); let p = iC >= 0 ? pct(r[iC]) : null;
+      if (p == null) { // cursos calificados por "Grade": avance por módulos completados
+        const iG = h.indexOf('Grade'), first = Math.max(iC, iG, iR) + 1, qz = h.findIndex((x, j) => j >= first && /^Quiz \d+\s*:/i.test(x)), end = qz > 0 ? qz : iFin > 0 ? iFin : h.length;
+        let tot = 0, ok = 0; for (let j = first; j < end; j++) { if (!h[j]) continue; const v = (r[j] || '').trim(); if (/^complete/i.test(v)) { tot++; ok++; } else if (/^incomplete/i.test(v)) tot++; }
+        p = tot ? ok / tot : 0;
+      }
+      if (res === 'completed') p = 1;
+      const x = { n, e, r: res, p: Math.max(0, Math.min(1, p)), i: insISO(r[iE]) }; const ch = (r[iCh] || '').trim(); if (ch) x.ch = ch;
+      if (iFin >= 0) { const d = insISO(r[iFin]); if (d) x.fin = d; }
+      filas.push(x);
+    }
+    return { nombre: meta['learning name'], filas };
+  });
+  return { generado: new Date().toISOString(), cursos };
+}
+
+// ---------- personas ----------
+export function personaDesdeFila(o) {
+  const email = String(o.email || '').trim().toLowerCase();
+  return { id: email, email, nombre: cleanNombre(o.nombre), apellidos: cleanNombre(o.apellidos), empresa: o.empresa || '', puesto: o.puesto || '', grupo: o.grupo || '', area: o.area || '', tia: o.tia || '', origen: o.origen || '', alta: o.alta || '' };
+}
+export const nombreCompleto = p => `${p.nombre || ''} ${p.apellidos || ''}`.trim();
+export const esASUR = p => /@asur\.com\.mx$/i.test(p.email || '');
+
+// ---------- configuración general (con valores por defecto) ----------
+export const GENERAL_DEF = { gerencia: 'Gerencia de Operaciones Lado Aire', aeropuerto: 'Aeropuerto Internacional de Cancún', urlCoursebox: 'https://capacitacionasur.coursebox.ai', grupoASUR: 'ASUR' };
+export const general = () => ({ ...GENERAL_DEF, ...(S.config.general || {}) });
+
+// ---------- grupos de personas (listas guardadas en gc_correos con id "grupo:…") ----------
+export const puedeGrupos = () => ['admin', 'gerente'].includes(S.me?.rol);
+export const gruposP = () => S.correos.filter(c => String(c.id).startsWith('grupo:')).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+export async function guardarGrupo(g) { await store.save('gc_correos', g); S.correos = [...S.correos.filter(x => x.id !== g.id), g]; }
+export async function borrarGrupo(id) { await store.del('gc_correos', id); S.correos = S.correos.filter(x => x.id !== id); }
