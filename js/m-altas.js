@@ -67,14 +67,18 @@ export default async function altas(el) {
             <label class="check"><input type="checkbox" id="o-rec" ${O.recordar ? 'checked' : ''}> Recordarla en este navegador (no se guarda en el portal)</label>
             <p class="hint">Se escribe en la columna “Password (optional)”. Pide en el correo de bienvenida que la cambien al primer ingreso.</p>
           </div>
-          <label class="fld"><span class="label">Columna “Confirm (optional)”</span><select id="o-conf">${opts([['yes', 'yes (como hasta ahora)'], ['pw', 'Repetir la contraseña'], ['', 'Vacía']], O.confirm)}</select></label>
-          <label class="fld"><span class="label">Headline</span><select id="o-head">${opts([['puesto-empresa', 'Puesto | Empresa'], ['puesto', 'Solo puesto'], ['', 'Vacío']], O.headline)}</select></label>
-          <label class="fld"><span class="label">Send (correo de Coursebox)</span><select id="o-send">${opts([['yes', 'yes'], ['no', 'no'], ['', 'Vacío']], O.send)}</select></label>
-          <label class="fld"><span class="label">acceptedTerms</span><select id="o-terms">${opts([['yes', 'yes'], ['', 'Vacío']], O.terms)}</select></label>
           <label class="check full"><input type="checkbox" id="o-grupo" ${O.porGrupo ? 'checked' : ''}> Un archivo por grupo de Coursebox</label>
         </div>
+        <details class="box" style="margin-top:16px"><summary>Opciones avanzadas del archivo</summary>
+        <p class="hint">Valores de las columnas técnicas del CSV de Coursebox. Los predeterminados funcionan; cámbialos solo si Coursebox lo pide.</p>
+        <div class="form-grid" style="margin-top:12px">
+          <label class="fld"><span class="label">Confirmar la cuenta (Confirm)</span><select id="o-conf">${opts([['yes', 'Sí (como hasta ahora)'], ['pw', 'Repetir la contraseña'], ['', 'Dejar vacía']], O.confirm)}</select></label>
+          <label class="fld"><span class="label">Texto bajo el nombre (Headline)</span><select id="o-head">${opts([['puesto-empresa', 'Puesto | Empresa'], ['puesto', 'Solo el puesto'], ['', 'Dejar vacío']], O.headline)}</select></label>
+          <label class="fld"><span class="label">Coursebox envía su correo de acceso (Send)</span><select id="o-send">${opts([['yes', 'Sí'], ['no', 'No'], ['', 'Dejar vacía']], O.send)}</select></label>
+          <label class="fld"><span class="label">Términos aceptados (acceptedTerms)</span><select id="o-terms">${opts([['yes', 'Sí'], ['', 'Dejar vacía']], O.terms)}</select></label>
+        </div>
         <p class="hint">Los CSV salen en UTF-8: así Coursebox respeta los acentos y la ñ (los archivos guardados desde Excel en otra codificación producen nombres como “Mart�nez”).</p>
-        <details class="box"><summary>¿Qué hace la columna Confirm?</summary><p class="hint">No está documentada. Si con “yes” la cuenta queda confirmada sin verificar el correo, déjalo así; si Coursebox la usa para confirmar la contraseña, elige “Repetir la contraseña”. Prueba primero con un CSV de una sola persona.</p></details>
+        <details class="box"><summary>¿Qué hace la columna Confirm?</summary><p class="hint">No está documentada. Si con “Sí” la cuenta queda confirmada sin verificar el correo, déjalo así; si Coursebox la usa para confirmar la contraseña, elige “Repetir la contraseña”. Prueba primero con un CSV de una sola persona.</p></details></details>
       </section>
     </div>
     <section class="panel-s sec" id="lote"></section>

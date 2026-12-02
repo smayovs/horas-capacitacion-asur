@@ -758,7 +758,7 @@ main{flex:1 0 auto;width:100%}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
 </head><body><script>if(/[?&]embed\b/.test(location.search))document.documentElement.classList.add('embed')</script>
-<style>.embed .brand,.embed #btnLock,.embed .foot,.embed #tabs a[href="#usuarios"]{display:none!important}.embed .top{position:static}</style>
+<style>.embed .brand,.embed #btnLock,.embed .foot,.embed #tabs{display:none!important}.embed .top{position:static}.embed .top-row{min-height:0;padding-block:10px}.embed .stamp{display:inline-flex!important}</style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="logo" viewBox="0 0 566.6 100"><svg x="0" y="0" width="247.4" height="100" viewBox="144.4 368.2 2817.3 1138.6">
     <g transform="matrix(2.46567,0,0,4.16667,0,0)">
@@ -1488,7 +1488,9 @@ async function rmUser(email){
 
 /* ---------- enlaces compartibles: #pestaña?filtro=valor ---------- */
 function syncHash(){const p=new URLSearchParams();Object.entries(F).forEach(([k,v])=>{if(v)p.set(k,v)});const q=p.toString(),h='#'+tab+(q?'?'+q:'');
-  if(location.hash!==h)history.replaceState(null,'',h)}
+  if(location.hash!==h)history.replaceState(null,'',h);avisarPortal()}
+// dentro del portal: avisa la sección y filtros actuales para que el portal los muestre en su menú y dirección
+function avisarPortal(){if(window.parent!==window&&document.documentElement.classList.contains('embed'))window.parent.postMessage({gcHoras:location.hash.slice(1)||tab},location.origin)}
 // sin '?…' (al cambiar de pestaña) se conservan los filtros actuales
 function readHash(){const [t,q]=location.hash.slice(1).split('?');if(q!=null){const p=new URLSearchParams(q);Object.keys(F).forEach(k=>{F[k]=p.get(k)||''})}return t}
 
@@ -2011,7 +2013,7 @@ $('#oldForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('
     stepMsg('#old-msg',`Listo: se recuperaron ${pl(old.cursos.length,'curso','cursos')} con sus duraciones. Revisa y pulsa Publicar.`,'ok');render()}
   catch(err){stepMsg('#old-msg','Contraseña incorrecta o archivo dañado.','bad')}});
 
-function route(){const t=readHash();tab=visibleTabs().some(x=>x[0]===t)?t:'panorama';if(tab==='usuarios')users=[];render()}
+function route(){const t=readHash();tab=visibleTabs().some(x=>x[0]===t)?t:'panorama';if(tab==='usuarios')users=[];render();avisarPortal()}
 window.addEventListener('hashchange',route);
 
 /* ---------- arranque ---------- */

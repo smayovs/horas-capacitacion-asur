@@ -6,7 +6,7 @@ import { DEFAULTS as FICHA_DEF, EXCLUIR_DEF } from './m-fichas.js';
 import { CORREO_DEF, CONTACTOS_DEF } from './m-correos.js';
 import usuarios, { permisosUI } from './m-usuarios.js';
 
-const SECCIONES = [
+export const SECCIONES = [
   ['fuentes', 'Fuentes de datos', 'Matriz, usuarios y reporte de Coursebox'],
   ['general', 'General', 'Nombre de la gerencia, plataforma y grupo ASUR'],
   ['catalogo', 'Áreas y puestos', 'Áreas de los cursos y a quién van dirigidos'],
@@ -20,10 +20,7 @@ const SECCIONES = [
 export default function config(el) {
   const sec = (/#config\/(\w+)/.exec(location.hash) || [])[1] || 'fuentes';
   el.innerHTML = `<div class="page-title"><div><h2>Configuración</h2><p class="lead">Ajusta el portal: de dónde salen los datos, catálogos, valores por defecto, diseño de los correos, usuarios y permisos.</p></div></div>
-    <div class="cfg">
-      <nav class="cfg-nav" aria-label="Secciones de configuración">${SECCIONES.map(([k, t, d]) => `<a href="#config/${k}" ${k === sec ? 'aria-current="page"' : ''}><b>${t}</b><span>${d}</span></a>`).join('')}</nav>
-      <section class="panel-s cfg-body" id="cfg"></section>
-    </div>`;
+    <div class="cfg"><section class="panel-s cfg-body" id="cfg"></section></div>`;
   const body = $('#cfg', el);
   ({ fuentes, general: generalUI, catalogo, fichas: fichasUI, correos: correosUI, usuarios, permisos: permisosUI, respaldo }[sec] || fuentes)(body);
 }
@@ -36,14 +33,14 @@ const head = (t, d, extra = '') => `<div class="sec-head"><div><h2>${t}</h2>${d 
 // ---------- fuentes de datos ----------
 function fuentes(el) {
   const F = S.config.fuentes || {};
-  const meta = k => F[k] ? `Última carga ${fDate(F[k].fecha)}${F[k].archivo ? ' · ' + esc(F[k].archivo) : ''}${F[k].por ? ' · ' + esc(F[k].por) : ''}` : 'Sin cargar todavía';
+  const meta = (k, hay) => F[k] ? `Última carga ${fDate(F[k].fecha)}${F[k].archivo ? ' · ' + esc(F[k].archivo) : ''}${F[k].por ? ' · ' + esc(F[k].por) : ''}` : hay ? 'Cargado; la fecha de la carga no quedó registrada' : 'Sin cargar todavía';
   el.innerHTML = `${head('Fuentes de datos', 'El portal no se conecta a Coursebox: se alimenta con estos archivos. Vuelve a cargarlos cuando cambien; no se pierde lo que ya capturaste en el portal.')}
     <div class="fuentes">
       <div class="fuente"><div class="f-top"><h3>Matriz de Cursos</h3><span class="badge ${S.cursos.length ? 'ok' : 'warn'}">${S.cursos.length ? fN(S.cursos.length) + ' cursos' : 'Vacío'}</span></div>
-        <p class="hint">${meta('matriz')}</p>
+        <p class="hint">${meta('matriz', S.cursos.length)}</p>
         ${dropHTML('Matriz de Cursos (.xlsx)', 'Estado, tipo, duración y puestos a los que va dirigido cada curso. Conserva el flujo de aprobación y las notas de cada curso.', '.xlsx,.xls')}</div>
       <div class="fuente"><div class="f-top"><h3>Usuarios de Coursebox</h3><span class="badge ${S.personas.length ? 'ok' : 'warn'}">${S.personas.length ? fN(S.personas.length) + ' personas' : 'Vacío'}</span></div>
-        <p class="hint">${meta('usuarios')}</p>
+        <p class="hint">${meta('usuarios', S.personas.length)}</p>
         ${dropHTML('Exporte de usuarios (.csv)', 'Firstname, Lastname, Email, Empresa o Dependencia, Puesto. Si vienen vacíos, se conservan empresa y puesto ya capturados.', '.csv')}</div>
       <div class="fuente"><div class="f-top"><h3>Reporte all-courses</h3><span class="badge ${S.reporte ? 'ok' : 'warn'}">${S.reporte ? fN((S.reporte.cursos || []).length) + ' cursos' : 'Sin publicar'}</span></div>
         <p class="hint">${S.reporte ? 'Datos al ' + fDate(S.reporte.fecha || S.reporte.generado) : 'Aún no hay reporte'}</p>
@@ -142,7 +139,7 @@ function correosUI(el) {
     <div class="sec"><h3>Colores</h3><div class="form-grid">${COL.map(([k, l]) => `<label class="fld"><span class="label">${l}</span><span class="color-row"><input type="color" data-c="${k}" value="${esc(c[k])}"><input data-ct="${k}" value="${esc(c[k])}" size="8" aria-label="${l} (hexadecimal)"></span></label>`).join('')}</div></div>
     <div class="sec"><h3>Pie del correo</h3><label class="fld"><span class="vh">Pie</span><input id="pie" value="${esc(c.pie)}" placeholder="${esc(general().gerencia + ' · ' + general().aeropuerto)}"></label><p class="hint">Vacío = gerencia y aeropuerto de la sección General.</p></div>
     <div class="sec"><h3>Contactos para dudas</h3><p class="hint">Aparecen en el recuadro “¿Dudas o problemas de acceso?”. Uno por renglón: Nombre · correo.</p>
-      <textarea id="ctc" style="min-height:80px">${esc(contactos.map(x => `${x.nombre} · ${x.email}`).join('\n'))}</textarea></div>
+      <textarea id="ctc" style="min-height:80px" aria-label="Contactos para dudas, uno por renglón: Nombre · correo">${esc(contactos.map(x => `${x.nombre} · ${x.email}`).join('\n'))}</textarea></div>
     <div class="actions"><button class="btn" id="save">Guardar</button><button class="btn ghost" id="rest">Restaurar diseño original</button></div>
     <div class="sec"><h3>Vista previa del encabezado</h3><div class="mail-prev"><div class="frame" id="pv"></div></div></div>`;
   const pv = () => {

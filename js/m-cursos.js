@@ -120,7 +120,7 @@ async function guardar(c, accion, extra = {}, quieto = false) {
   catch (e) { toast('No se pudo guardar: ' + e.message, true); return false; }
 }
 
-export function abrirCurso(id) {
+export function abrirCurso(id, pane = 'datos') {
   const c0 = id ? S.cursos.find(c => c.id === id) : nuevoCurso({ area: (S.me.areas || [])[0] || '' });
   if (!c0) return toast('No encontré ese curso.', true);
   const c = JSON.parse(JSON.stringify(c0)), edit = !id || puedeEditarCurso(c), r = resumenCurso(c), dest = destinatarios(c);
@@ -130,7 +130,14 @@ export function abrirCurso(id) {
   const otros = (c.puestos || []).filter(p => !puestos.some(x => x.puesto === p));
   let selP = new Set((c.puestos || []).filter(p => puestos.some(x => x.puesto === p)));
   const dis = edit ? '' : 'disabled';
+  let sucio = false, estNuevo = c.estado;
+  const PANES = id ? [['datos', 'Datos'], ['flujo', 'Flujo e historial'], ['inscritos', `Inscritos (${fN(r.inscritos)})`]] : [];
+  if (!PANES.some(x => x[0] === pane)) pane = 'datos';
+  const tabsHtml = PANES.length ? `<div class="dr-tabs" role="tablist" aria-label="Secciones del curso">${PANES.map(([k, t]) => `<button type="button" role="tab" id="tab-${k}" aria-controls="pane-${k}" aria-selected="${k === pane}" tabindex="${k === pane ? 0 : -1}" data-pane="${k}">${t}</button>`).join('')}</div>` : '';
+  const paneAttr = k => PANES.length ? `id="pane-${k}" role="tabpanel" aria-labelledby="tab-${k}" ${k === pane ? '' : 'hidden'}` : '';
+  if (id) history.replaceState(null, '', '#cursos/' + encodeURIComponent(id));
   openDrawer(id ? c.nombre : 'Nuevo curso', id ? `${esc(c.codigo)} · ${flujoBadge(c.flujo)} · <b>${fN(r.inscritos)}</b> inscritos, <b>${fN(r.terminados)}</b> terminados` : 'Registra el curso en borrador; después súbele la ficha técnica y envíalo a revisión.', `
+    ${tabsHtml}<div ${paneAttr('datos')}>
     <form id="fc" class="stack-v">
       <div class="form-grid">
         <label class="fld"><span class="label">Código</span><input id="c-cod" value="${esc(c.codigo)}" placeholder="CUN-OPS-10" ${id && !esAdmin() ? 'disabled' : dis}></label>
@@ -140,7 +147,7 @@ export function abrirCurso(id) {
         <label class="fld"><span class="label">Tipo</span><select id="c-tipo" ${dis}>${opts(['Normativo', 'No Normativo'], c.tipo)}</select></label>
         <label class="fld"><span class="label">Duración (horas)</span><span class="stepper"><button type="button" data-step="-0.5" ${dis} aria-label="Media hora menos">−</button><input id="c-dur" type="number" min="0" step="0.5" value="${c.duracion ?? ''}" ${dis}><button type="button" data-step="0.5" ${dis} aria-label="Media hora más">+</button></span></label>
         <div class="fld full"><span class="label">Estado en Coursebox</span><div class="seg big" role="radiogroup" aria-label="Estado en Coursebox">${ESTADOS.map(e => `<button type="button" role="radio" data-setest="${e}" aria-checked="${e === c.estado}" ${esAdmin() ? '' : 'disabled'}>${e}</button>`).join('')}</div>
-          <span class="hint">${esAdmin() ? (id ? 'Se aplica al instante y queda en el historial.' : 'Los cursos nuevos se registran en Borrador.') : 'Lo cambia el Administrador.'}</span></div>
+          <span class="hint">${esAdmin() ? (id ? 'Se aplica al pulsar Guardar y queda en el historial.' : 'Los cursos nuevos se registran en Borrador.') : 'Lo cambia el Administrador.'}</span></div>
       </div>
       <div class="dest"><div class="dest-h"><span class="label">Dirigido a</span><span class="hint" id="dest-n"></span></div>
         <div class="dest-areas" id="dest-areas"></div>
@@ -152,19 +159,26 @@ export function abrirCurso(id) {
         <label class="fld" style="margin-top:10px"><span class="label">Otros destinatarios (separados por coma)</span><input id="c-otros" value="${esc(otros.join(', '))}" placeholder="p. ej. Todo el personal de la Gerencia" ${dis}></label>
       </div>
       <label class="fld"><span class="label">Notas</span><textarea id="c-notas" ${dis}>${esc(c.notas || '')}</textarea></label>
-      ${edit ? `<div class="actions"><button class="btn" type="submit">Guardar</button>${id && esAdmin() ? '<button class="btn danger" type="button" id="c-del">Eliminar del catálogo</button>' : ''}</div>` : ''}
+      ${edit ? `<div class="actions form-foot"><button class="btn" type="submit">${id ? 'Guardar cambios' : 'Registrar curso'}</button><span class="hint" id="c-sucio" aria-live="polite"></span></div>` : ''}
     </form>
+    ${id && esAdmin() ? `<details class="box zona-del"><summary>Eliminar del catálogo</summary><p class="hint">Quita el curso del catálogo del portal. No cambia nada en Coursebox ni borra las horas ya registradas.</p><div class="actions"><button class="btn danger s" type="button" id="c-del">Eliminar del catálogo</button></div></details>` : ''}
+    </div>
     ${id ? `
-    <section class="sec"><h3>Flujo de aprobación</h3><ol class="flujo">${FLUJO.filter(f => f !== 'Devuelto' || c.flujo === 'Devuelto').map(f => `<li class="${f === (c.flujo || 'Borrador') ? 'on' : FLUJO.indexOf(f) < FLUJO.indexOf(c.flujo || 'Borrador') && f !== 'Devuelto' ? 'done' : ''}">${f}</li>`).join('')}</ol>
+    <section ${paneAttr('flujo')}><h3 class="sr-only">Flujo de aprobación</h3><ol class="flujo">${FLUJO.filter(f => f !== 'Devuelto' || c.flujo === 'Devuelto').map(f => `<li class="${f === (c.flujo || 'Borrador') ? 'on' : FLUJO.indexOf(f) < FLUJO.indexOf(c.flujo || 'Borrador') && f !== 'Devuelto' ? 'done' : ''}">${f}</li>`).join('')}</ol>
       <div class="actions">${accionesFlujo(c)}${puedeVer('fichas') ? `<a class="btn secondary s" href="#fichas/${encodeURIComponent(c.id)}">${tieneFicha(c) ? 'Ver ficha técnica' : 'Crear ficha técnica'}</a>` : ''}${puedeVer('correos') ? `<button class="btn secondary s" data-correo="lanzamiento">Correo de lanzamiento</button>` : ''}</div>
       ${(c.historial || []).length ? `<ul class="hist">${[...c.historial].reverse().map(h => `<li><b>${esc(h.accion)}</b>${h.comentario ? ': ' + esc(h.comentario) : ''}<small>${fDate(h.fecha)} · ${esc(h.nombre || h.por)}</small></li>`).join('')}</ul>` : ''}
     </section>
-    <section class="sec"><h3>Inscritos (${fN(r.inscritos)})</h3>
+    <div ${paneAttr('inscritos')}><section><h3 class="sr-only">Inscritos</h3>
       ${r.inscritos ? `<p class="hint">${fN(r.terminados)} terminados · ${fN(r.progreso)} en progreso · ${fN(r.sin)} sin iniciar</p><div id="t-ins"></div>` : '<p class="hint">Sin inscripciones en el reporte de Coursebox.</p>'}
     </section>
     ${dest.length ? `<section class="sec"><h3>Personas de los puestos destinatarios sin inscribir (${fN(faltan.length)} de ${fN(dest.length)})</h3>
-      ${faltan.length ? `<ul class="list-plain">${faltan.slice(0, 60).map(p => `<li><span>${esc(nombreCompleto(p))}<br><small class="muted">${esc(p.puesto)} · ${esc(p.email)}</small></span></li>`).join('')}</ul>${puedeVer('correos') ? '<div class="actions"><button class="btn secondary s" data-correo="invitacion">Correo de invitación a los que faltan</button></div>' : ''}` : '<p class="hint">Todas están inscritas.</p>'}</section>` : ''}` : ''}`,
+      ${faltan.length ? `<ul class="list-plain">${faltan.slice(0, 60).map(p => `<li><span>${esc(nombreCompleto(p))}<br><small class="muted">${esc(p.puesto)} · ${esc(p.email)}</small></span></li>`).join('')}</ul>${puedeVer('correos') ? '<div class="actions"><button class="btn secondary s" data-correo="invitacion">Correo de invitación a los que faltan</button></div>' : ''}` : '<p class="hint">Todas están inscritas.</p>'}</section>` : ''}</div>` : ''}`,
     body => {
+      const marcar = () => { if (sucio) return; sucio = true; const s = $('#c-sucio', body); if (s) s.textContent = 'Cambios sin guardar'; };
+      const fc = $('#fc', body); fc.addEventListener('input', marcar); fc.addEventListener('change', marcar);
+      const tabs = $$('[role=tab]', body), ver = k => { tabs.forEach(t => { const on = t.dataset.pane === k; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $('#pane-' + t.dataset.pane, body).hidden = !on; }); };
+      tabs.forEach((t, i) => { t.onclick = () => ver(t.dataset.pane);
+        t.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = tabs[(i + d + tabs.length) % tabs.length]; ver(n.dataset.pane); n.focus(); }; });
       const drawDest = () => {
         const gs = [...new Set(puestos.map(p => p.grupo))];
         $('#dest-areas', body).innerHTML = gs.length ? gs.map(g => { const l = puestos.filter(p => p.grupo === g), n = l.filter(p => selP.has(p.puesto)).length;
@@ -188,13 +202,12 @@ export function abrirCurso(id) {
         puestos = [...puestos, ...nuevos];
         if (nuevos.length && esAdmin()) { try { await store.setConfig('puestos', [...(S.config.puestos || []), ...nuevos]); toast(`${nuevos.length} puesto${nuevos.length === 1 ? '' : 's'} agregado${nuevos.length === 1 ? '' : 's'} al catálogo.`); } catch (x) { toast(x.message, true); } }
         else if (nuevos.length) c.puestosArea = [...(c.puestosArea || []), ...nuevos];
-        $('#na-g', body).value = ''; $('#na-p', body).value = ''; $('#dest-add', body).open = false; drawDest();
+        $('#na-g', body).value = ''; $('#na-p', body).value = ''; $('#dest-add', body).open = false; drawDest(); marcar();
       };
       body.addEventListener('click', async e => {
-        const st = e.target.closest('[data-step]'); if (st) { const i = $('#c-dur', body); i.value = Math.max(0, (+i.value || 0) + +st.dataset.step); return; }
+        const st = e.target.closest('[data-step]'); if (st) { const i = $('#c-dur', body); i.value = Math.max(0, (+i.value || 0) + +st.dataset.step); marcar(); return; }
         const se = e.target.closest('[data-setest]'); if (!se || se.getAttribute('aria-checked') === 'true') return;
-        if (!id) { $$('[data-setest]', body).forEach(b => b.setAttribute('aria-checked', b === se)); c.estado = se.dataset.setest; return; }
-        if (await cambiarEstado([S.cursos.find(x => x.id === c.id)], se.dataset.setest)) { rerender(); abrirCurso(c.id); }
+        $$('[data-setest]', body).forEach(b => b.setAttribute('aria-checked', b === se)); estNuevo = se.dataset.setest; if (!id) c.estado = estNuevo; marcar();
       });
       if (r.inscritos) table($('#t-ins', body), r.filas, [
         { k: 'n', l: 'Persona', html: f => `${esc(f.n.replace(/\s+-\s+ASUR$/i, ''))}<span class="code">${esc(f.e)}</span>` },
@@ -214,14 +227,26 @@ export function abrirCurso(id) {
         if (c.puestosArea) c.puestosArea = c.puestosArea.filter(x => c.puestos.includes(x.puesto));
         c.notas = $('#c-notas', body).value;
         if (!id) { c.id = cursoId(cod, nom); if (S.cursos.some(x => x.id === c.id)) return toast('Ya existe un curso con ese código.', true); if (!esAdmin() && !(S.me.areas || []).includes(c.area)) return toast('Solo puedes crear cursos de tus áreas: ' + (S.me.areas || []).join(', '), true); }
-        if (await guardar(c, id ? null : 'Curso registrado en borrador')) { if (!id) abrirCurso(c.id); else closeDrawer(); }
+        if ((!id || cod !== (c0.codigo || '').toUpperCase()) && !confirmarCodigo(cod, c.id)) return;
+        if (!await guardar(c, id ? null : 'Curso registrado en borrador', {}, true)) return;
+        sucio = false;
+        if (!id) { rerender(); return abrirCurso(c.id); }
+        if (estNuevo !== c.estado && !await cambiarEstado([S.cursos.find(x => x.id === c.id)], estNuevo)) { rerender(); return abrirCurso(c.id); }
+        closeDrawer(true); rerender();
       });
-      const del = $('#c-del', body); if (del) del.onclick = async () => { if (!del.classList.contains('armed')) { del.classList.add('armed'); del.textContent = 'Pulsa otra vez para eliminar'; return; } await store.del('gc_cursos', c.id); S.cursos = S.cursos.filter(x => x.id !== c.id); indexar(); closeDrawer(); rerender(); toast('Curso eliminado del catálogo.'); };
+      const del = $('#c-del', body); if (del) del.onclick = async () => { if (!del.classList.contains('armed')) { del.classList.add('armed'); del.textContent = 'Pulsa otra vez para eliminar'; return; } await store.del('gc_cursos', c.id); S.cursos = S.cursos.filter(x => x.id !== c.id); indexar(); closeDrawer(true); rerender(); toast('Curso eliminado del catálogo.'); };
       body.addEventListener('click', e => {
-        const b = e.target.closest('[data-flujo]'); if (b) return accionFlujo(c, b.dataset.flujo);
+        const b = e.target.closest('[data-flujo]'); if (b) { if (sucio && !confirm('Hay cambios sin guardar en Datos. ¿Continuar sin guardarlos?')) return; sucio = false; const v = S.cursos.find(x => x.id === c.id); return accionFlujo(v ? JSON.parse(JSON.stringify(v)) : c, b.dataset.flujo); }
         const m = e.target.closest('[data-correo]'); if (m) { sessionStorage.setItem('gc-correo-preset', JSON.stringify({ tipo: m.dataset.correo, cursos: [c.id], faltan: m.dataset.correo === 'invitacion' ? faltan.map(p => p.email) : null })); location.hash = 'correos'; }
       });
-    });
+    }, { guard: () => !sucio || confirm('Hay cambios sin guardar en el curso. ¿Cerrar sin guardar?'),
+      onClose: () => { if (location.hash.startsWith('#cursos/')) history.replaceState(null, '', '#cursos'); } });
+}
+// aviso si el código ya lo usa otro curso (p. ej. dos CUN-OPS-7)
+function confirmarCodigo(cod, id) {
+  if (!cod || /-X+$/.test(cod)) return true; // CUN-OPS-X = código aún por asignar
+  const otro = S.cursos.find(x => x.id !== id && (x.codigo || '').toUpperCase() === cod);
+  return !otro || confirm(`El código ${cod} ya lo usa “${otro.nombre}”. ¿Guardar de todos modos con el mismo código?`);
 }
 
 // ---------- flujo ----------
@@ -240,10 +265,10 @@ async function accionFlujo(c, k) {
     c.flujo = 'En revisión'; if (await guardar(c, 'Enviado a revisión del gerente')) ofrecerCorreo(c, 'revision');
   } else if (k === 'revisar') revisar(c);
   else if (k === 'publicar') publicar(c);
-  else if (k === 'reabrir') { c.flujo = 'Borrador'; await guardar(c, 'Regresó a borrador para una nueva revisión'); abrirCurso(c.id); }
+  else if (k === 'reabrir') { c.flujo = 'Borrador'; await guardar(c, 'Regresó a borrador para una nueva revisión'); abrirCurso(c.id, 'flujo'); }
 }
 function ofrecerCorreo(c, tipo) {
-  abrirCurso(c.id);
+  abrirCurso(c.id, 'flujo');
   if (!puedeVer('correos')) { // sin módulo de Correos: aviso sencillo desde su propio programa de correo
     const asunto = { revision: 'Curso para revisión', aprobado: 'Aprobación de publicación', devuelto: 'Curso devuelto con comentarios', publicado: 'Curso publicado' }[tipo] + `: ${c.codigo} ${c.nombre}`;
     const cuerpo = `Te informo que el curso ${c.codigo} ${c.nombre} quedó en estado "${c.flujo}" en el portal de capacitación.`;
@@ -265,7 +290,7 @@ function revisar(c) {
     <div class="actions"><button class="btn ok" id="rv-ok" disabled>Aprobar</button><button class="btn danger" id="rv-no">Devolver al Experto</button><button class="btn ghost" id="rv-back">Cancelar</button></div>`, body => {
     const ch = $$('input[type=checkbox]', body), ok = $('#rv-ok', body);
     body.addEventListener('change', () => ok.disabled = !ch.every(x => x.checked));
-    $('#rv-back', body).onclick = () => abrirCurso(c.id);
+    $('#rv-back', body).onclick = () => abrirCurso(c.id, 'flujo');
     ok.onclick = async () => { c.flujo = 'Aprobado'; if (await guardar(c, 'Aprobado por el gerente', { comentario: $('#rv-com', body).value.trim(), checklist: ch.map(x => x.checked) })) ofrecerCorreo(c, 'aprobado'); };
     $('#rv-no', body).onclick = async () => { const com = $('#rv-com', body).value.trim(); if (!com) { toast('Escribe la retroalimentación para el Experto.', true); $('#rv-com', body).focus(); return; }
       c.flujo = 'Devuelto'; if (await guardar(c, 'Devuelto con retroalimentación', { comentario: com, checklist: ch.map(x => x.checked) })) ofrecerCorreo(c, 'devuelto'); };

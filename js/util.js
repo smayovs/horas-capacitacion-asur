@@ -76,18 +76,28 @@ export function toast(t, bad) {
 }
 
 // ---------- panel lateral ----------
-let drFrom = null;
-export function openDrawer(title, sub, html, onReady) {
-  drFrom = document.activeElement;
+let drFrom = null, drGuard = null, drClose = null;
+const FONDO = () => ['main', '.side', '.top', '.foot', '.demo-bar'].map(q => document.querySelector(q)).filter(Boolean);
+// opt.guard(): false impide cerrar (p. ej. cambios sin guardar); opt.onClose(): al cerrar
+export function openDrawer(title, sub, html, onReady, opt = {}) {
+  if (!$('#drawer').classList.contains('on')) drFrom = document.activeElement;
+  drGuard = opt.guard || null; drClose = opt.onClose || null;
   $('#dr-title').textContent = title; $('#dr-sub').innerHTML = sub || '';
-  $('#dr-body').innerHTML = html;
-  $('#scrim').classList.add('on'); $('#drawer').classList.add('on'); $('#drawer').setAttribute('aria-hidden', 'false');
+  const b0 = $('#dr-body'), b = b0.cloneNode(false); b0.replaceWith(b); // cuerpo limpio, sin escuchas de la vez anterior
+  b.innerHTML = html;
+  $('#scrim').classList.add('on'); $('#drawer').classList.add('on'); $('#drawer').setAttribute('aria-hidden', 'false'); $('#drawer').setAttribute('aria-modal', 'true');
+  FONDO().forEach(e => e.inert = true);
   $('#dr-title').focus();
-  if (onReady) onReady($('#dr-body'));
+  if (onReady) onReady(b);
 }
-export function closeDrawer() {
+export function closeDrawer(forzar = false) {
+  if (!$('#drawer').classList.contains('on')) return true;
+  if (!forzar && drGuard && !drGuard()) return false;
   $('#scrim').classList.remove('on'); $('#drawer').classList.remove('on'); $('#drawer').setAttribute('aria-hidden', 'true');
+  FONDO().forEach(e => e.inert = false);
+  const cb = drClose; drGuard = drClose = null; if (cb) cb();
   if (drFrom && drFrom.isConnected) drFrom.focus();
+  return true;
 }
 
 // ---------- tabla ordenable ----------

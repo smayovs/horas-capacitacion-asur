@@ -52,18 +52,24 @@
         </g>
     </g>
 </svg></symbol></defs></svg>
-<header class="top">
-  <div class="in">
-    <div class="top-row">
-      <a class="brand" href="#inicio" aria-label="GOLA Cancún · Gestión de Capacitación. Ir a Inicio"><svg class="logo" viewBox="0 0 566.6 100" aria-hidden="true"><use href="#logo"/></svg><span class="brand-name">Gestión de Capacitación</span></a>
-      <nav class="tabs" id="tabs" aria-label="Módulos"></nav>
-      <div class="top-actions"><span class="stamp plain" id="who"></span><button class="btn ghost" id="btnLock" data-act="lock" hidden><span class="lg">Cerrar sesión</span><span class="sm">Salir</span></button></div>
-    </div>
+<button class="skip" data-act="skip">Saltar al contenido</button>
+<aside class="side" id="side" aria-label="Menú principal">
+  <div class="side-head">
+    <a class="brand" href="#inicio" aria-label="GOLA Cancún · Gestión de Capacitación. Ir a Inicio"><svg class="logo" viewBox="0 0 566.6 100" aria-hidden="true"><use href="#logo"/></svg><svg class="logo-mini" viewBox="281 0 286 100" aria-hidden="true"><use href="#logo" width="566.6" height="100"/></svg></a>
+    <span class="brand-name">Gestión de Capacitación</span>
   </div>
+  <nav class="side-nav" id="tabs" aria-label="Módulos"></nav>
+  <div class="side-foot"><div class="who"><b id="whoName"></b><span id="who"></span></div><button class="btn ghost s" id="btnLock" data-act="lock" hidden>Cerrar sesión</button></div>
+</aside>
+<div class="side-scrim" id="sideScrim" data-act="menu-close"></div>
+<header class="top" id="top">
+  <button class="menu-btn" id="menuBtn" data-act="menu" aria-controls="side" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="brand" href="#inicio" aria-label="Ir a Inicio"><svg class="logo" viewBox="0 0 566.6 100" aria-hidden="true"><use href="#logo"/></svg></a>
+  <span class="top-cur" id="topCur"></span>
 </header>
 <div class="demo-bar" id="demoBar" hidden></div>
 
-<main class="in" id="contenido">
+<main class="in" id="contenido" tabindex="-1">
   <section class="gate" id="gate" hidden>
     <div class="gate-side">
       <svg class="logo" viewBox="0 0 566.6 100" role="img" aria-label="Aeropuerto Internacional de Cancún · GOLA"><use href="#logo"/></svg>

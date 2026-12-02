@@ -1,32 +1,79 @@
 // Portal de Gestión de Capacitación: arranque, acceso, menú por perfil y rutas
 import { $, esc, toast, closeDrawer } from './util.js';
-import { S, DEMO, DOMAIN, MODULOS, ROLES, puedeVer, initSupabase, cargarTodo, store } from './datos.js';
+import { S, DEMO, DOMAIN, MODULOS, ROLES, puedeVer, esAdmin, initSupabase, cargarTodo, store } from './datos.js';
 import inicio from './m-inicio.js';
 import { cursos, aprobacion } from './m-cursos.js';
 import fichas from './m-fichas.js';
 import personas from './m-personas.js';
 import altas from './m-altas.js';
 import correos from './m-correos.js';
-import config from './m-config.js';
+import config, { SECCIONES } from './m-config.js';
 
 const VISTAS = { inicio, cursos, aprobacion, fichas, personas, altas, correos, config, horas: renderHoras };
 let sb = null, tab = 'inicio', gateMode = 'login';
 
+// ---------- Horas: la app de Horas va en un iframe y se maneja desde el menú del portal ----------
+const HORAS = [['panorama', 'Panorama'], ['cursos', 'Horas por curso'], ['personas', 'Horas por persona'], ['detalle', 'Detalle'], ['informes', 'Informes'], ['actualizar', 'Actualizar', 'admin']];
+const horasSub = () => { const r = location.hash.slice(1); return r.startsWith('horas/') ? r.slice(6) : 'panorama'; }; // "detalle?q=…"
 function renderHoras(el) {
   el.innerHTML = DEMO
-    ? `<div class="page-title"><div><h2>Horas de capacitación</h2><p class="lead">En el portal real aquí aparece la app de Horas completa (Panorama, Cursos, Personas, Detalle, Informes y Actualizar), con la misma sesión. El modo demostración no se conecta a Supabase.</p></div></div><p><a class="btn" href="horas.html" target="_blank" rel="noopener">Abrir Horas en otra pestaña</a></p>`
-    : `<iframe class="horas-frame" src="horas.html?embed=1" title="Horas de capacitación"></iframe>`;
+    ? `<div class="page-title"><div><h2>Horas de capacitación</h2><p class="lead">En el portal real aquí aparece la app de Horas completa (Panorama, horas por curso y por persona, Detalle, Informes y Actualizar), con la misma sesión. El modo demostración no se conecta a Supabase.</p></div><div class="actions" style="margin:0"><a class="btn" href="horas.html" target="_blank" rel="noopener">Abrir Horas en otra pestaña</a></div></div>`
+    : `<iframe class="horas-frame" id="horasFrame" src="horas.html?embed=1#${esc(horasSub())}" title="Horas de capacitación"></iframe>`;
+}
+// la app de Horas avisa cuando cambia de sección o filtros: se refleja en la dirección y en el menú
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || typeof e.data?.gcHoras !== 'string' || tab !== 'horas') return;
+  const h = '#horas/' + e.data.gcHoras; if (location.hash !== h) history.replaceState(null, '', h);
+  renderNav();
+});
+
+// ---------- menú lateral ----------
+const ICO = {
+  inicio: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h5v-6h3v6h5V9.5"/>',
+  cursos: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5"/>',
+  aprobacion: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>',
+  fichas: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  personas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+  altas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 7v6M16 10h6"/>',
+  correos: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
+  horas: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  config: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+};
+const GRUPOS = [['', ['inicio']], ['Catálogo', ['cursos', 'aprobacion', 'fichas']], ['Participantes', ['personas', 'altas']], ['Comunicación', ['correos']], ['Seguimiento', ['horas']]];
+const NOMBRE = { fichas: 'Fichas técnicas', altas: 'Altas en Coursebox', horas: 'Horas de capacitación' };
+const nom = id => NOMBRE[id] || (MODULOS.find(m => m[0] === id) || [])[1];
+function pendientesAprob() { // cursos esperando una acción en el flujo
+  return S.cursos.filter(c => c.flujo === 'En revisión' || c.flujo === 'Aprobado').length;
+}
+function renderNav() {
+  const nav = $('#tabs'); if (!S.me) { nav.innerHTML = ''; return; }
+  const sub = tab === 'horas' ? horasSub().split('?')[0] : tab === 'config' ? ((/#config\/(\w+)/.exec(location.hash) || [])[1] || 'fuentes') : '';
+  const item = id => {
+    const cur = id === tab, n = id === 'aprobacion' ? pendientesAprob() : 0;
+    const hijos = id === 'horas' ? HORAS.filter(h => !h[2] || esAdmin()).map(([k, l]) => [`horas/${k}`, l, k === sub])
+      : id === 'config' ? SECCIONES.map(([k, l]) => [`config/${k}`, l, k === sub]) : [];
+    return `<a class="nav-i" href="#${id}" ${cur && !hijos.length ? 'aria-current="page"' : cur ? 'data-cur' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[id]}</svg><span class="nav-l">${esc(nom(id))}</span>${n ? `<span class="nav-n" aria-label="${n} pendientes">${n}</span>` : ''}</a>`
+      + (cur && hijos.length ? `<div class="nav-sub">${hijos.map(([h, l, on]) => `<a href="#${h}" ${on ? 'aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</div>` : '');
+  };
+  nav.innerHTML = GRUPOS.map(([g, ids]) => { const v = ids.filter(id => puedeVer(id)); return v.length ? `<div class="nav-g">${g ? `<p class="nav-gt">${g}</p>` : ''}${v.map(item).join('')}</div>` : ''; }).join('')
+    + (puedeVer('config') ? `<div class="nav-g nav-end">${item('config')}</div>` : '');
+  $('#topCur').textContent = nom(tab) || '';
+}
+function menu(abrir) {
+  document.body.classList.toggle('menu-on', abrir);
+  $('#menuBtn').setAttribute('aria-expanded', abrir); $('#menuBtn').setAttribute('aria-label', abrir ? 'Cerrar menú' : 'Abrir menú');
+  if (abrir) $('#tabs a[aria-current], #tabs a')?.focus();
 }
 
-const visibles = () => MODULOS.filter(([id]) => puedeVer(id));
 export function go(t) { location.hash = t; }
 export function render() {
   const locked = !S.me;
   document.body.classList.toggle('locked', locked);
   $('#gate').hidden = !locked; $('#btnLock').hidden = locked || DEMO;
-  $('#tabs').innerHTML = locked ? '' : visibles().map(([id, l]) => `<a href="#${id}" ${id === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('');
-  $('#who').textContent = locked ? '' : ROLES[S.me.rol]; $('#who').title = locked ? '' : (S.me.nombre || '') + ' · ' + S.me.email;
-  document.body.classList.toggle('view-horas', tab === 'horas' && !locked);
+  renderNav();
+  $('#whoName').textContent = locked ? '' : (S.me.nombre || S.me.email.split('@')[0]);
+  $('#who').textContent = locked ? '' : ROLES[S.me.rol]; $('#who').title = locked ? '' : S.me.email;
+  document.body.classList.toggle('view-horas', tab === 'horas' && !locked && !DEMO);
   if (locked) return renderGate();
   const v0 = $('#view'), v = v0.cloneNode(false); v0.replaceWith(v); // vista limpia, sin escuchas previas
   try { VISTAS[tab](v); } catch (e) { console.error(e); v.innerHTML = `<p class="msg bad">Error al mostrar este módulo: ${esc(e.message)}</p>`; }
@@ -34,9 +81,16 @@ export function render() {
 }
 function route() {
   if (location.hash === '#usuarios') { location.replace('#config/usuarios'); return; }
-  const t = (location.hash.slice(1).split('/')[0]) || 'inicio';
-  tab = S.me && puedeVer(t) ? t : 'inicio';
-  closeDrawer(); render(); window.scrollTo(0, 0);
+  const t = (location.hash.slice(1).split(/[/?]/)[0]) || 'inicio';
+  const nuevo = S.me && puedeVer(t) ? t : 'inicio';
+  menu(false);
+  // dentro de Horas solo cambia la sección del iframe, sin recargarlo
+  const fr = $('#horasFrame');
+  if (nuevo === 'horas' && tab === 'horas' && fr?.contentWindow) {
+    const h = '#' + horasSub(); if (fr.contentWindow.location.hash !== h) fr.contentWindow.location.hash = h;
+    renderNav(); return;
+  }
+  tab = nuevo; closeDrawer(true); render(); window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 window.addEventListener('gc:render', () => render());
@@ -105,9 +159,16 @@ document.addEventListener('click', async e => {
   if (act === 'gate-tab') { gateMode = a.dataset.k; renderGate(); }
   else if (act === 'gate-back') { gateMode = 'login'; renderGate(); }
   else if (act === 'dr-close') closeDrawer();
+  else if (act === 'menu') menu(!document.body.classList.contains('menu-on'));
+  else if (act === 'menu-close') menu(false);
+  else if (act === 'skip') { const m = $('#contenido'); m.focus(); m.scrollIntoView(); }
   else if (act === 'lock') { if (sb) await sb.auth.signOut(); S.me = null; render(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#drawer').classList.contains('on')) closeDrawer(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if ($('#drawer').classList.contains('on')) closeDrawer();
+  else if (document.body.classList.contains('menu-on')) { menu(false); $('#menuBtn').focus(); }
+});
 
 // ---------- arranque ----------
 (async () => {

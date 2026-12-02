@@ -17,18 +17,19 @@ export default function personas(el) {
   const dupIds = new Set(duplicados().flat().map(p => p.id));
   const empresas = [...new Set(S.personas.map(p => p.empresa).filter(Boolean))].sort(col.compare);
   const puestos = [...new Set(S.personas.map(p => p.puesto).filter(Boolean))].sort(col.compare);
+  const nDup = duplicados().length;
   el.innerHTML = `<div class="page-title"><div><h2>Personas</h2><p class="lead">Usuarios de la plataforma con su empresa y puesto, sus cursos y los que les faltan según los puestos destinatarios de cada curso. Pulsa un nombre para ver el detalle.</p></div>
     <div class="actions" style="margin:0"><button class="btn secondary" id="xls">Descargar Excel</button></div></div>
     ${puedeGrupos() ? `<section class="grupos"><div class="card-h"><h3>Grupos</h3><span class="hint">Listas de personas para filtrar y enviar correos. Selecciona personas en la tabla y agrégalas a un grupo.</span><button class="btn secondary s" id="g-new">Nuevo grupo</button></div>
       <div class="g-chips" id="gchips"></div></section>` : ''}
-    ${!S.personas.some(p => p.empresa || p.puesto) && S.personas.length ? '<p class="msg warn">Ninguna persona tiene empresa ni puesto. Coursebox los exporta vacíos: se llenan con las altas que generes en el portal o editándolas aquí. Sin puesto no se puede saber qué cursos les corresponden.</p>' : ''}
+    ${!S.personas.some(p => p.empresa || p.puesto) && S.personas.length ? '<p class="msg warn">Coursebox exporta la empresa y el puesto vacíos, así que esas columnas no se muestran todavía. Se llenan con las altas que generes en el portal o editando a cada persona. Con el puesto capturado, el portal sabe qué cursos le faltan.</p>' : ''}
     <div class="toolbar">
       <label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Nombre o correo" value="${esc(F.q)}"></label>
-      <label class="fld"><span class="label">Empresa</span><select id="fe"><option value="">Todas</option>${opts(empresas, F.empresa)}<option value="-" ${F.empresa === '-' ? 'selected' : ''}>Sin empresa</option></select></label>
-      <label class="fld"><span class="label">Puesto</span><select id="fp"><option value="">Todos</option>${opts(puestos, F.puesto)}<option value="-" ${F.puesto === '-' ? 'selected' : ''}>Sin puesto</option></select></label>
+      ${empresas.length ? `<label class="fld"><span class="label">Empresa</span><select id="fe"><option value="">Todas</option>${opts(empresas, F.empresa)}<option value="-" ${F.empresa === '-' ? 'selected' : ''}>Sin empresa</option></select></label>` : ''}
+      ${puestos.length ? `<label class="fld"><span class="label">Puesto</span><select id="fp"><option value="">Todos</option>${opts(puestos, F.puesto)}<option value="-" ${F.puesto === '-' ? 'selected' : ''}>Sin puesto</option></select></label>` : ''}
       <label class="fld"><span class="label">Correo</span><select id="ft">${opts([['', 'Todos'], ['asur', '@asur.com.mx'], ['ext', 'Otros dominios']], F.tipo)}</select></label>
       ${puedeGrupos() ? `<label class="fld"><span class="label">Grupo</span><select id="fg"><option value="">Todos</option>${opts(gruposP().map(g => [g.id, g.nombre]), F.grupo)}</select></label>` : ''}
-      <label class="fld"><span class="label">Mostrar</span><select id="fv">${opts([['', 'Todas'], ['dup', 'Con más de una cuenta (' + dupIds.size + ')'], ['falt', 'Con cursos por inscribir'], ['sin', 'Sin cursos']], F.vista)}</select></label>
+      <label class="fld"><span class="label">Mostrar</span><select id="fv">${opts([['', 'Todas'], ['dup', `Con más de una cuenta (${nDup} personas, ${dupIds.size} cuentas)`], ...(puestos.length ? [['falt', 'Con cursos por inscribir']] : []), ['sin', 'Sin cursos']], F.vista)}</select></label>
     </div>
     <div class="panel-s"><div class="sel-bar"><p class="hint" id="cuenta"></p>${puedeGrupos() ? `<div class="bulk" id="selbar" hidden><b id="nsel"></b>
       <button class="btn secondary s" id="sel-all">Seleccionar las ${'<span id="nfil"></span>'} del filtro</button>
@@ -47,11 +48,11 @@ export default function personas(el) {
     table($('#tabla'), rows, [
       ...(puedeGrupos() ? [{ k: 'sel', l: '', html: x => `<input type="checkbox" class="rowsel" data-sel="${esc(x.p.id)}" ${SEL.has(x.p.id) ? 'checked' : ''} aria-label="Seleccionar ${esc(nombreCompleto(x.p) || x.p.email)}">` }] : []),
       { k: 'n', l: 'Persona', v: x => nombreCompleto(x.p), html: x => `<button class="cname-btn" data-id="${esc(x.p.id)}">${esc(nombreCompleto(x.p) || x.p.email)}</button><span class="code">${esc(x.p.email)}</span>${dupIds.has(x.p.id) ? ' ' + badge('Otra cuenta', 'warn') : ''}` },
-      { k: 'empresa', l: 'Empresa', v: x => x.p.empresa, html: x => esc(x.p.empresa) || '<span class="muted">—</span>' },
-      { k: 'puesto', l: 'Puesto', v: x => x.p.puesto, html: x => esc(x.p.puesto) || '<span class="muted">—</span>' },
+      ...(empresas.length ? [{ k: 'empresa', l: 'Empresa', v: x => x.p.empresa, html: x => esc(x.p.empresa) || '<span class="muted">—</span>' }] : []),
+      ...(puestos.length ? [{ k: 'puesto', l: 'Puesto', v: x => x.p.puesto, html: x => esc(x.p.puesto) || '<span class="muted">—</span>' }] : []),
       { k: 'ins', l: 'Cursos', num: 1, v: x => x.ins.length, html: x => fN(x.ins.length) },
       { k: 'ter', l: 'Terminados', num: 1, v: x => x.ter, html: x => fN(x.ter) },
-      { k: 'falt', l: 'Por inscribir', num: 1, v: x => x.falt.length, html: x => x.falt.length ? badge(fN(x.falt.length), 'warn') : '0' },
+      ...(puestos.length ? [{ k: 'falt', l: 'Por inscribir', num: 1, v: x => x.falt.length, html: x => x.falt.length ? badge(fN(x.falt.length), 'warn') : '0' }] : []),
       ...(puedeGrupos() && gruposP().length ? [{ k: 'g', l: 'Grupos', v: x => gruposDe(x.p).length, html: x => gruposDe(x.p).map(g => `<span class="tag">${esc(g.nombre)}</span>`).join(' ') }] : []),
     ], { sort: 'n', onClick: e => { const b = e.target.closest('[data-id]'); if (b) abrirPersona(b.dataset.id); } });
   };
@@ -83,7 +84,7 @@ export default function personas(el) {
   });
   if (F.grupo && puedeGrupos()) { const g = gruposP().find(x => x.id === F.grupo); if (g) { const h = document.createElement('div'); h.className = 'msg g-sel'; h.innerHTML = `Grupo <b>${esc(g.nombre)}</b>${g.descripcion ? ' · ' + esc(g.descripcion) : ''} · ${fN((g.miembros || []).length)} personas <span class="actions" style="margin:0;display:inline-flex"><button class="btn secondary s" data-ged="${esc(g.id)}">Editar grupo</button>${puedeVer('correos') ? `<button class="btn secondary s" data-gmail="${esc(g.id)}">Correo al grupo</button>` : ''}</span>`; $('.toolbar', el).before(h);
     h.onclick = ev => { if (ev.target.closest('[data-ged]')) abrirGrupo(g.id); if (ev.target.closest('[data-gmail]')) { sessionStorage.setItem('gc-correo-preset', JSON.stringify({ tipo: 'aviso', cursos: [], grupos: [g.id] })); location.hash = 'correos'; } }; } }
-  const bind = (id, k) => $('#' + id).addEventListener('input', e => { F[k] = e.target.value; draw(); });
+  const bind = (id, k) => $('#' + id)?.addEventListener('input', e => { F[k] = e.target.value; draw(); });
   bind('q', 'q'); bind('fe', 'empresa'); bind('fp', 'puesto'); bind('ft', 'tipo'); bind('fv', 'vista'); if ($('#fg')) $('#fg').addEventListener('input', e => { F.grupo = e.target.value; rerender(); });
   $('#xls').onclick = () => xlsxDownload('Personas_' + hoy() + '.xlsx', { Personas: [['Nombre(s)', 'Apellido(s)', 'Correo', 'Empresa', 'Puesto', 'Grupo empresarial', 'Área', 'No. TIA', 'Cursos', 'Terminados', 'Cursos por inscribir', 'Grupos del portal'],
     ...rows.map(x => [x.p.nombre, x.p.apellidos, x.p.email, x.p.empresa, x.p.puesto, x.p.grupo, x.p.area, x.p.tia, x.ins.length, x.ter, x.falt.map(c => c.codigo || c.nombre).join(', '), gruposDe(x.p).map(g => g.nombre).join(', ')])] });

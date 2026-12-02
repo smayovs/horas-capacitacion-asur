@@ -39,6 +39,9 @@ export const TIPOS = {
   experto: ['Designación de Experto Aprobado', 'Notifica permisos para crear y editar cursos del área.', 'manual', { pasos: 0, boton: 1, contactos: 1 }],
   aviso: ['Aviso general de la plataforma', 'Mantenimiento, cambios o avisos con el diseño institucional.', 'todas', { boton: 1, contactos: 1 }],
 };
+const FAMILIAS = [['Para participantes', ['lanzamiento', 'invitacion', 'bienvenida', 'recordatorio', 'periodico', 'felicitacion']],
+  ['Flujo de aprobación', ['flujo-revision', 'flujo-devuelto', 'flujo-aprobado', 'flujo-publicado']],
+  ['Gestión', ['resumen', 'solicitud', 'experto', 'aviso']]];
 const FUENTES = [['grupo', 'Un grupo de personas'], ['puestos', 'Personas de los puestos destinatarios, sin inscribir'], ['estado', 'Inscritos en los cursos, según su estado'], ['terminaron', 'Quienes terminaron los cursos'], ['vence', 'Quienes terminaron hace más de la vigencia'], ['alta', 'Personas de un lote de alta'], ['empresa', 'Por empresa o grupo'], ['todas', 'Todas las personas'], ['manual', 'Solo los correos que escriba']];
 
 let E = null; // estado del editor
@@ -48,7 +51,7 @@ function textos(tipo, cs) {
   const n = cs.length, uno = cs[0], lista = cs.map(c => c.nombre).join(', ');
   const cursoTxt = n === 1 ? `el curso «${uno.nombre}»` : n ? `${n} cursos` : 'el curso';
   const t = {
-    lanzamiento: { asunto: n === 1 ? `Nuevo curso disponible: ${uno.nombre}` : `${n} nuevos cursos disponibles en la plataforma de capacitación`, kicker: 'Nuevos cursos', titulo: n === 1 ? 'Nuevo curso disponible.' : 'Nuevos cursos disponibles.', intro: `Me da gusto compartirte que, a partir de hoy, está${n === 1 ? '' : 'n'} disponible${n === 1 ? '' : 's'} en nuestra plataforma de capacitación ${n === 1 ? 'un nuevo curso' : n + ' nuevos cursos'}.\n\nEstos cursos fueron diseñados para que todos compartamos una misma base de conocimiento sobre nuestra organización, nuestro aeropuerto y nuestra operación. Te invito a cursarlos.`, cierre: 'Agradezco de antemano tu participación y tu compromiso con nuestro desarrollo como equipo.' },
+    lanzamiento: { asunto: n === 1 ? `Nuevo curso disponible: ${uno.nombre}` : n ? `${n} nuevos cursos disponibles en la plataforma de capacitación` : 'Nuevos cursos disponibles en la plataforma de capacitación', kicker: 'Nuevos cursos', titulo: n === 1 ? 'Nuevo curso disponible.' : 'Nuevos cursos disponibles.', intro: `Me da gusto compartirte que, a partir de hoy, está${n === 1 ? '' : 'n'} disponible${n === 1 ? '' : 's'} en nuestra plataforma de capacitación ${n === 1 ? 'un nuevo curso' : n + ' nuevos cursos'}.\n\nEstos cursos fueron diseñados para que todos compartamos una misma base de conocimiento sobre nuestra organización, nuestro aeropuerto y nuestra operación. Te invito a cursarlos.`, cierre: 'Agradezco de antemano tu participación y tu compromiso con nuestro desarrollo como equipo.' },
     invitacion: { asunto: 'Tienes cursos pendientes en la plataforma de capacitación', kicker: 'Capacitación', titulo: 'Cursos que te corresponden.', intro: 'De acuerdo con tu puesto, los siguientes cursos forman parte de tu capacitación y aún no apareces inscrito. Ingresa a la plataforma, búscalos en tu catálogo e inscríbete.', cierre: 'Gracias por mantener tu capacitación al día.' },
     bienvenida: { asunto: 'Tu acceso a la Plataforma de Capacitación ASUR', kicker: 'Bienvenida', titulo: 'Ya tienes acceso a la plataforma.', intro: 'Tu cuenta en la Plataforma de Capacitación ASUR ya está activa. Desde ahí podrás tomar los cursos asignados a tu puesto, consultar tu avance y descargar tus constancias.\n\nLa primera vez entra con tu correo y selecciona «Envíame un enlace», o usa la contraseña temporal que te compartió tu responsable y cámbiala en tu perfil.', cierre: 'Te damos la bienvenida.' },
     recordatorio: { asunto: n === 1 ? `Recordatorio: ${uno.nombre}` : 'Recordatorio: tienes cursos por concluir', kicker: 'Recordatorio', titulo: n === 1 ? 'Tu curso está pendiente.' : 'Tus cursos están pendientes.', intro: `Te recordamos que tienes pendiente concluir ${cursoTxt} en la plataforma de capacitación. Te pedimos completarlo a la brevedad.`, cierre: 'Gracias por tu compromiso.' },
@@ -124,11 +127,11 @@ export default async function correos(el) {
   const cursosSel = [...S.cursos].filter(c => enAlcance(c.area) || S.me.rol === 'admin').sort((a, b) => (a.estado === 'Borrador') - (b.estado === 'Borrador') || col.compare(a.codigo + a.nombre, b.codigo + b.nombre));
   const empresas = [...new Set(S.personas.map(p => p.empresa).filter(Boolean))].sort(col.compare), gruposEmp = [...new Set(S.personas.map(p => p.grupo).filter(Boolean))].sort(col.compare);
   el.innerHTML = `<div class="page-title"><div><h2>Correos</h2><p class="lead">Elige el tipo de correo, los cursos y a quién va dirigido. El portal arma el correo con el diseño institucional; cópialo a Outlook o descárgalo como borrador (.eml) con los destinatarios en CCO.</p></div></div>
-    <div class="tipo-list" role="group" aria-label="Tipo de correo">${Object.entries(TIPOS).map(([k, [t, d]]) => `<button class="tipo" data-tipo="${k}" aria-pressed="${k === E.tipo}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>
+    ${FAMILIAS.map(([f, ks]) => `<div class="tipo-fam"><h3 class="tipo-fh" id="tf-${norm(f).replace(/\W+/g, '-')}">${f}</h3><div class="tipo-list" role="group" aria-labelledby="tf-${norm(f).replace(/\W+/g, '-')}">${ks.filter(k => TIPOS[k]).map(k => { const [t, d] = TIPOS[k]; return `<button class="tipo" data-tipo="${k}" aria-pressed="${k === E.tipo}"><b>${t}</b><span>${d}</span></button>`; }).join('')}</div></div>`).join('')}
     <div class="mail-wrap">
       <section class="panel-s stack-v" id="ed"></section>
       <section class="stack-v"><div class="panel-s">
-        <div class="actions" style="margin:0"><button class="btn" id="copiar">Copiar correo para Outlook</button><button class="btn secondary" id="eml">Descargar borrador .eml</button><button class="btn secondary" id="cdest">Copiar destinatarios</button>${esAdmin() ? '<button class="btn ghost" id="guardarT">Guardar textos de este tipo</button>' : ''}</div>
+        <div class="actions" style="margin:0"><button class="btn" id="copiar">Copiar correo para Outlook</button><button class="btn secondary" id="eml">Descargar borrador .eml</button><button class="btn secondary" id="cdest">Copiar destinatarios</button></div>
         <p class="hint" id="resumen"></p></div>
         <div class="mail-prev"><p class="hint" style="margin:0 0 8px"><b>Asunto:</b> <span id="pv-asunto"></span></p><div class="frame" id="pv"></div></div></section>
     </div>`;
@@ -142,6 +145,7 @@ export default async function correos(el) {
       <label class="fld"><span class="label">Saludo</span><input data-t="saludo" value="${esc(E.t.saludo)}"></label>
       <label class="fld"><span class="label">Mensaje</span><textarea data-t="intro" style="min-height:160px">${esc(E.t.intro)}</textarea><span class="hint">Deja una línea en blanco entre párrafos.</span></label>
       <label class="fld"><span class="label">Cierre</span><textarea data-t="cierre" style="min-height:60px">${esc(E.t.cierre)}</textarea></label>
+      ${esAdmin() ? '<div class="actions" style="margin:0"><button class="btn secondary s" type="button" id="guardarT">Usar estos textos siempre para este tipo</button></div>' : ''}
       <div><span class="label">Incluir</span><div class="tags" style="margin-top:6px">${[['cursos', 'Lista de cursos'], ['tabla', 'Tabla de avance'], ['pasos', 'Pasos para ingresar'], ['boton', 'Botón a la plataforma'], ['contactos', 'Contactos']].map(([k, l]) => `<label class="check"><input type="checkbox" data-b="${k}" ${E.bloques[k] ? 'checked' : ''}>${l}</label>`).join('')}
         <label class="check"><input type="checkbox" id="det" ${E.detalles ? 'checked' : ''}>Código y duración de cada curso</label></div></div>
       ${E.tipo === 'bienvenida' ? `<label class="fld"><span class="label">Contraseña temporal (opcional)</span><input id="pwt" value="${esc(E.pwTemporal)}" autocomplete="off"><span class="hint">Solo si diste de alta con contraseña genérica. Un correo con contraseña puede reenviarse: considera mejor indicar «Envíame un enlace».</span></label>` : ''}
@@ -162,7 +166,8 @@ export default async function correos(el) {
   const preview = () => {
     const html = htmlCorreo(), d = destinos();
     $('#pv').innerHTML = html; $('#pv-asunto').textContent = E.t.asunto;
-    $('#resumen').innerHTML = `${pl2(d.length)} en CCO.${d.length > 450 ? ' Outlook suele limitar a ~500 destinatarios por correo: el .eml se divide en varios.' : ''}`;
+    $('#resumen').innerHTML = d.length ? `${pl2(d.length)} en CCO.${d.length > 450 ? ' Outlook suele limitar a ~500 destinatarios por correo: el .eml se divide en varios.' : ''}` : 'Sin destinatarios todavía: elige a quién va dirigido para descargar el borrador o copiar los correos. Puedes copiar el texto del correo de todos modos.';
+    $('#eml').disabled = $('#cdest').disabled = !d.length;
     const ld = $('#lista-dest'); if (ld) ld.innerHTML = d.length ? `<p class="hint">${fN(d.length)} destinatarios. Pulsa ✕ para quitar.</p><div class="tags" style="max-height:200px;overflow:auto">${d.slice(0, 400).map(x => `<span class="tag" title="${esc(x.email)}">${esc(x.nombre || x.email)} <button class="linkbtn" data-q="${esc(x.email)}" aria-label="Quitar ${esc(x.email)}">✕</button></span>`).join('')}</div>` : '<p class="hint">Sin destinatarios todavía.</p>';
     return { html, d };
   };
