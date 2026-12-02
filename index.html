@@ -638,7 +638,24 @@ main{flex:1 0 auto;width:100%}
 .urow .pinfo b{display:flex;align-items:center;gap:8px;white-space:normal}
 .urol select{width:100%;min-height:40px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:640px){.urow{grid-template-columns:40px minmax(0,1fr);row-gap:10px}.urow .urol{grid-column:2}.urow .btn{grid-column:2;justify-self:start}}
+@media (max-width:640px){.urow{grid-template-columns:40px minmax(0,1fr);row-gap:10px}.urow .urol{grid-column:2}}
+
+
+/* acceso con contraseña o código */
+.gate-tabs{display:flex;gap:4px;background:var(--field-deep);padding:4px;border-radius:var(--r);align-self:flex-start}
+.gtab{all:unset;cursor:pointer;padding:10px 16px;min-height:24px;font:600 .9375rem/1.2 var(--body);color:var(--field-soft);border-radius:var(--r);transition:background .15s,color .15s}
+.gtab:hover{color:#fff}
+.gtab[aria-pressed="true"]{background:#fff;color:var(--brand)}
+.gate-hint{margin:0;font-size:.875rem;line-height:1.5;color:var(--field-soft)}
+.linkbtn{all:unset;cursor:pointer;color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.gate-form .fld input[type=text],.gate-form .fld input[type=email]{background:#fff;color:#0f1620;border-color:transparent}
+#cCode{text-transform:uppercase;letter-spacing:.18em;font-weight:600}
+.code-box{background:var(--surface);border-radius:var(--r);padding:20px 24px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;box-shadow:inset 4px 0 0 var(--teal)} /* taste-skill-ignore: marca del aviso */
+.code-box p{margin:0}
+.code-big{font:700 clamp(1.75rem,4vw,2.5rem)/1 var(--display);letter-spacing:.2em;color:var(--brand-ink);font-variant-numeric:tabular-nums;user-select:all}
+.ucode{color:var(--warn-fg);font-weight:600}
+.uact{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:640px){.urow .uact{grid-column:2}}
 
 /* foco visible sobre el azul */
 .top :focus-visible,.filters :focus-visible,.apron :focus-visible,.gate :focus-visible,.dr-head :focus-visible{outline-color:#fff!important}
@@ -720,11 +737,23 @@ main{flex:1 0 auto;width:100%}
   <section class="gate" id="gate" hidden>
     <div class="gate-side">
       <svg class="logo" viewBox="0 0 566.6 100" role="img" aria-label="Aeropuerto Internacional de Cancún · GOLA"><use href="#logo"/></svg>
-      <div><h1>Horas de capacitación</h1><p class="lead">Gerencia de Operaciones Lado Aire. Escribe tu correo y te enviamos un enlace para entrar; solo tienen acceso las personas autorizadas.</p></div>
+      <div><h1>Horas de capacitación</h1><p class="lead">Gerencia de Operaciones Lado Aire. Solo tienen acceso las personas autorizadas. La primera vez, activa tu acceso con el código que te dio un administrador.</p></div>
+      <div class="gate-tabs" id="gateTabs" role="group" aria-label="Forma de entrar"><button type="button" class="gtab" data-act="gate-tab" data-k="login" aria-pressed="true">Entrar</button><button type="button" class="gtab" data-act="gate-tab" data-k="code" aria-pressed="false">Tengo un código</button></div>
       <form class="gate-form" id="gateForm">
-        <label class="fld"><span class="label">Tu correo de ASUR</span><input type="email" id="gateEmail" autocomplete="email" inputmode="email" placeholder="nombre@asur.com.mx" required aria-describedby="gateErr"></label>
-        <div><button class="btn taxi" type="submit" id="gateBtn">Enviarme el enlace de acceso</button></div>
+        <label class="fld"><span class="label">Correo de ASUR</span><input type="email" id="gateEmail" autocomplete="username" inputmode="email" placeholder="nombre@asur.com.mx" required aria-describedby="gateErr"></label>
+        <label class="fld"><span class="label">Contraseña</span><span class="pw-wrap"><input type="password" id="gatePw" autocomplete="current-password" required aria-describedby="gateErr"><button type="button" class="pw-eye" data-act="pw-eye" data-for="gatePw" aria-pressed="false">Mostrar</button></span></label>
+        <div><button class="btn taxi" type="submit" id="gateBtn">Entrar</button></div>
         <p class="gate-err" id="gateErr" role="alert"></p>
+        <p class="gate-hint">¿Primera vez u olvidaste tu contraseña? Pide un código a un administrador y usa <button type="button" class="linkbtn" data-act="gate-tab" data-k="code">Tengo un código</button>.</p>
+      </form>
+      <form class="gate-form" id="codeForm" hidden>
+        <label class="fld"><span class="label">Correo de ASUR</span><input type="email" id="cEmail" autocomplete="username" inputmode="email" placeholder="nombre@asur.com.mx" required aria-describedby="codeErr"></label>
+        <label class="fld"><span class="label">Código de activación</span><input type="text" id="cCode" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="8 caracteres" required aria-describedby="codeErr"></label>
+        <label class="fld"><span class="label">Contraseña nueva (mínimo 8 caracteres)</span><span class="pw-wrap"><input type="password" id="cPw" autocomplete="new-password" minlength="8" required aria-describedby="codeErr"><button type="button" class="pw-eye" data-act="pw-eye" data-for="cPw" aria-pressed="false">Mostrar</button></span></label>
+        <label class="fld"><span class="label">Repite la contraseña</span><input type="password" id="cPw2" autocomplete="new-password" minlength="8" required aria-describedby="codeErr"></label>
+        <div><button class="btn taxi" type="submit" id="codeBtn">Activar y entrar</button></div>
+        <p class="gate-err" id="codeErr" role="alert"></p>
+        <p class="gate-hint">El código te lo da un administrador desde la pestaña Usuarios y vale 7 días. Sirve también para cambiar una contraseña olvidada.</p>
       </form>
       <div class="gate-msg" id="gateMsg" hidden role="status"></div>
     </div>
@@ -824,6 +853,7 @@ main{flex:1 0 auto;width:100%}
       </form>
       <p class="step-msg" id="u-msg" role="status"></p>
     </div>
+    <div class="code-box" id="code-box" hidden role="status"></div>
     <div class="panel-s"><div id="t-usuarios"></div></div>
   </section>
 
@@ -1301,12 +1331,12 @@ async function doPublish(){
 
 /* ---------- acceso por correo ---------- */
 function renderGate(){
-  const f=$('#gateForm'),m=$('#gateMsg');
-  f.hidden=gateMode!=='login';m.hidden=gateMode==='login';
-  if(gateMode==='sent')m.innerHTML=`<p><b>Revisa tu correo.</b> Enviamos un enlace de acceso a <b>${esc(gateInfo)}</b>. Ábrelo desde este equipo; si no llega en unos minutos, busca en correo no deseado.</p><button class="btn secondary" data-act="gate-back">Usar otro correo</button>`;
-  else if(gateMode==='denied')m.innerHTML=`<p><b>Tu correo ${esc(gateInfo)} no tiene acceso.</b> Pide a un administrador de la Gerencia de Operaciones Lado Aire que te agregue.</p><button class="btn secondary" data-act="lock">Usar otro correo</button>`;
+  const msg=gateMode!=='login'&&gateMode!=='code',m=$('#gateMsg');
+  $('#gateForm').hidden=gateMode!=='login';$('#codeForm').hidden=gateMode!=='code';$('#gateTabs').hidden=msg;m.hidden=!msg;
+  document.querySelectorAll('.gtab').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===gateMode));
+  if(gateMode==='denied')m.innerHTML=`<p><b>Tu correo ${esc(gateInfo)} no tiene acceso.</b> Pide a un administrador de la Gerencia de Operaciones Lado Aire que te agregue.</p><button class="btn secondary" data-act="lock">Usar otro correo</button>`;
   else if(gateMode==='error')m.innerHTML=`<p><b>No se pudo entrar.</b> ${esc(gateInfo)}</p><button class="btn secondary" data-act="${gateInfo===NET_MSG?'retry':'gate-back'}">Intentar de nuevo</button>`;
-  if(gateMode==='login')setTimeout(()=>{if(locked&&document.activeElement===document.body)$('#gateEmail').focus()},0)}
+  if(!msg)setTimeout(()=>{if(locked&&document.activeElement===document.body)$(gateMode==='code'?'#cEmail':'#gateEmail').focus()},0)}
 async function afterAuth(session){
   if(!session){me=null;admin=false;locked=true;data=pubData=null;ALL=[];if(gateMode!=='error'&&gateMode!=='sent')gateMode='login';render();return}
   const email=(session.user.email||'').toLowerCase();
@@ -1324,14 +1354,21 @@ async function afterAuth(session){
 
 /* ---------- usuarios ---------- */
 const ROL={admin:'Administrador',consulta:'Consulta'};
-async function loadUsers(){const {data:u,error}=await sb.from('perfiles').select('email,nombre,rol,creado,creado_por').order('rol').order('email');if(error){stepMsg('#u-msg','No se pudo cargar la lista: '+error.message,'bad');return}users=u||[];renderUsuarios()}
+async function loadUsers(){const {data:u,error}=await sb.from('perfiles').select('email,nombre,rol,creado,creado_por,codigo,codigo_vence').order('rol').order('email');if(error){stepMsg('#u-msg','No se pudo cargar la lista: '+error.message,'bad');return}users=u||[];renderUsuarios()}
 function renderUsuarios(){
   const box=$('#t-usuarios');if(!users.length){box.innerHTML='<p class="lead">Cargando usuarios…</p>';if(!renderUsuarios.loading){renderUsuarios.loading=true;loadUsers().finally(()=>renderUsuarios.loading=false)}return}
   const na=users.filter(u=>u.rol==='admin').length;
   box.innerHTML=`<div class="list-head"><p class="count">${pl(users.length,'usuario','usuarios')} · ${pl(na,'administrador','administradores')}</p></div><div class="ulist">`+users.map(u=>{const mine=u.email===me.email,last=u.rol==='admin'&&na===1;
-    return `<div class="urow"><span class="av" aria-hidden="true">${esc(initials(u.nombre||u.email))}</span><span class="pinfo"><b>${esc(u.nombre||u.email.split('@')[0])}${mine?' <span class="badge new">Tú</span>':''}</b><small>${esc(u.email)}${u.creado_por?` · agregado por ${esc(u.creado_por)}`:''}</small></span>
+    return `<div class="urow"><span class="av" aria-hidden="true">${esc(initials(u.nombre||u.email))}</span><span class="pinfo"><b>${esc(u.nombre||u.email.split('@')[0])}${mine?' <span class="badge new">Tú</span>':''}</b><small>${esc(u.email)}${u.codigo?` · <span class="ucode">código pendiente, vence ${fDate(u.codigo_vence)}</span>`:''}</small></span>
       <label class="urol"><span class="sr">Perfil de ${esc(u.email)}</span><select data-urol="${esc(u.email)}"${last?' disabled title="Debe quedar al menos un administrador"':''}><option value="consulta"${u.rol==='consulta'?' selected':''}>Consulta</option><option value="admin"${u.rol==='admin'?' selected':''}>Administrador</option></select></label>
-      <button class="btn danger s" data-act="rm-user" data-e="${esc(u.email)}" data-confirm="¿Quitar?"${last?' disabled':''}>Quitar</button></div>`}).join('')+'</div>'}
+      <span class="uact"><button class="btn secondary s" data-act="gen-code" data-e="${esc(u.email)}">${u.codigo?'Nuevo código':'Generar código'}</button><button class="btn danger s" data-act="rm-user" data-e="${esc(u.email)}" data-confirm="¿Quitar?"${last?' disabled':''}>Quitar</button></span></div>`}).join('')+'</div>'}
+// el código se muestra una vez en pantalla para dictarlo o copiarlo
+async function genCode(email,nuevo){
+  const {data:c,error}=await sb.rpc('nuevo_codigo',{p_email:email});
+  if(error){stepMsg('#u-msg','No se pudo generar el código: '+error.message,'bad');return}
+  const box=$('#code-box');box.hidden=false;
+  box.innerHTML=`<p>${nuevo?`<b>${esc(email)}</b> fue agregado. `:''}Código de activación para <b>${esc(email)}</b>:</p><div class="code-big" id="code-val">${esc(c)}</div><p class="note">Vale 7 días y un solo uso. Compártelo por Teams o en persona; con él la persona crea su contraseña en “Tengo un código”. Si genera uno nuevo, el anterior deja de servir.</p><button class="btn secondary s" data-act="copy-code">Copiar código</button>`;
+  box.scrollIntoView({block:'nearest',behavior:'smooth'});stepMsg('#u-msg','');await loadUsers()}
 function nameFor(email){const r=ALL.find(x=>(x.email||'').toLowerCase()===email);return r?r.nombre:''}
 async function addUser(){
   const email=$('#uEmail').value.trim().toLowerCase(),rol=$('#uRol').value;let nombre=$('#uNombre').value.trim()||nameFor(email);
@@ -1339,7 +1376,7 @@ async function addUser(){
   const btn=$('#uBtn');btn.disabled=true;
   const {error}=await sb.from('perfiles').insert({email,nombre:nombre||null,rol,creado_por:me.email});btn.disabled=false;
   if(error){stepMsg('#u-msg',error.code==='23505'?'Ese correo ya está en la lista.':'No se pudo agregar: '+error.message,'bad');return}
-  stepMsg('#u-msg',`${email} agregado como ${ROL[rol]}. Ya puede entrar con su correo.`,'ok');$('#userForm').reset();await loadUsers()}
+  $('#userForm').reset();await genCode(email,true)}
 async function setRol(email,rol){
   if(email===me.email&&rol!=='admin'&&!confirm('Vas a quitarte el perfil de administrador. Ya no podrás actualizar datos ni administrar usuarios. ¿Continuar?')){renderUsuarios();return}
   const {error}=await sb.from('perfiles').update({rol}).eq('email',email);
@@ -1391,6 +1428,10 @@ document.addEventListener('click',async e=>{
   else if(a==='close-dr')closeDrill();
   else if(a==='retry')location.reload();
   else if(a==='gate-back'){gateMode='login';renderGate();$('#gateEmail').focus()}
+  else if(a==='gate-tab'){gateMode=b.dataset.k;const em=($('#gateEmail').value||$('#cEmail').value);$('#gateEmail').value=$('#cEmail').value=em;renderGate();$(gateMode==='code'?(em?'#cCode':'#cEmail'):(em?'#gatePw':'#gateEmail')).focus()}
+  else if(a==='pw-eye'){const i=$('#'+b.dataset.for),show=i.type==='password';i.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',show);i.focus()}
+  else if(a==='gen-code')genCode(b.dataset.e);
+  else if(a==='copy-code'){try{await navigator.clipboard.writeText($('#code-val').textContent);b.textContent='Copiado'}catch(e){b.textContent='Selecciona y copia el código'}}
   else if(a==='publish')doPublish();
   else if(a==='rm-user')rmUser(b.dataset.e);
   else if(a==='set-estado'){F.estado=b.dataset.k;resetLim();fillFilters();rerender()}
@@ -1425,15 +1466,36 @@ const drop=$('#drop');
 ['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',e=>{addFile([...e.dataTransfer.files].find(f=>/\.csv$/i.test(f.name)))});
 
-$('#gateForm').addEventListener('submit',async e=>{e.preventDefault();const inp=$('#gateEmail'),email=inp.value.trim().toLowerCase(),btn=$('#gateBtn');
-  $('#gateErr').textContent='';inp.removeAttribute('aria-invalid');
-  if(!email.endsWith(DOMAIN)){$('#gateErr').textContent='Usa tu correo '+DOMAIN+'.';inp.setAttribute('aria-invalid','true');inp.focus();return}
-  btn.disabled=true;btn.textContent='Enviando…';
-  let error;try{({error}=await withTimeout(sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}}),15000))}catch(e){error=e}
-  btn.disabled=false;btn.textContent='Enviarme el enlace de acceso';
-  if(error){const m=isNet(error)?NET_MSG:/autoriz|not allowed|hook|403/i.test(error.message)?'Este correo no está autorizado. Pide acceso a un administrador.':/rate|seconds|too many/i.test(error.message)?'Se enviaron demasiados correos. Espera unos minutos e inténtalo de nuevo.':error.message;
-    $('#gateErr').textContent=m;inp.setAttribute('aria-invalid','true');return}
-  gateMode='sent';gateInfo=email;renderGate()});
+const authMsg=e=>isNet(e)?NET_MSG:/invalid login|credentials/i.test(e.message)?'Correo o contraseña incorrectos. Si es tu primera vez u olvidaste la contraseña, usa “Tengo un código”.':/not confirmed/i.test(e.message)?'Tu cuenta aún no está activada. Usa “Tengo un código”.':/autoriz|hook|403/i.test(e.message)?e.message.replace(/^.*?:\s*/,''):/rate|too many|seconds/i.test(e.message)?'Demasiados intentos. Espera unos minutos.':e.message;
+function badField(errEl,inp,t){$(errEl).textContent=t;if(inp){inp.setAttribute('aria-invalid','true');inp.focus()}}
+$('#gateForm').addEventListener('submit',async e=>{e.preventDefault();const ie=$('#gateEmail'),ip=$('#gatePw'),email=ie.value.trim().toLowerCase(),btn=$('#gateBtn');
+  $('#gateErr').textContent='';[ie,ip].forEach(x=>x.removeAttribute('aria-invalid'));
+  if(!email.endsWith(DOMAIN))return badField('#gateErr',ie,'Usa tu correo '+DOMAIN+'.');
+  btn.disabled=true;btn.textContent='Entrando…';
+  let r;try{r=await withTimeout(sb.auth.signInWithPassword({email,password:ip.value}),15000)}catch(err){r={error:err}}
+  btn.disabled=false;btn.textContent='Entrar';
+  if(r.error)return badField('#gateErr',ip,authMsg(r.error));
+  ip.value='';await afterAuth(r.data.session);route()});
+$('#codeForm').addEventListener('submit',async e=>{e.preventDefault();const ie=$('#cEmail'),ic=$('#cCode'),ip=$('#cPw'),ip2=$('#cPw2'),btn=$('#codeBtn');
+  const email=ie.value.trim().toLowerCase(),code=ic.value.trim().toUpperCase(),pass=ip.value;
+  $('#codeErr').textContent='';[ie,ic,ip,ip2].forEach(x=>x.removeAttribute('aria-invalid'));
+  if(!email.endsWith(DOMAIN))return badField('#codeErr',ie,'Usa tu correo '+DOMAIN+'.');
+  if(code.length!==8)return badField('#codeErr',ic,'El código tiene 8 caracteres.');
+  if(pass.length<8)return badField('#codeErr',ip,'La contraseña debe tener al menos 8 caracteres.');
+  if(pass!==ip2.value)return badField('#codeErr',ip2,'Las contraseñas no coinciden.');
+  btn.disabled=true;btn.textContent='Activando…';const done=()=>{btn.disabled=false;btn.textContent='Activar y entrar'};
+  try{
+    const {data:res,error}=await withTimeout(sb.rpc('activar_cuenta',{p_email:email,p_codigo:code,p_contrasena:pass}),15000);
+    if(error){done();return badField('#codeErr',null,authMsg(error))}
+    if(!res.ok){done();return badField('#codeErr',ic,res.mensaje)}
+    let r;
+    if(res.estado==='nueva'){r=await sb.auth.signUp({email,password:pass,options:{data:{codigo:code}}});
+      if(!r.error&&!r.data.session){done();return badField('#codeErr',null,'Tu cuenta se creó, pero Supabase pide confirmar por correo. Un administrador debe desactivar “Confirm email” en Supabase (Authentication → Sign In / Providers → Email).')}
+      if(!r.error)await sb.rpc('usar_codigo')}
+    else r=await sb.auth.signInWithPassword({email,password:pass});
+    done();if(r.error)return badField('#codeErr',null,authMsg(r.error));
+    [ic,ip,ip2].forEach(x=>x.value='');gateMode='login';await afterAuth(r.data.session);route()
+  }catch(err){done();badField('#codeErr',null,authMsg(err))}});
 $('#userForm').addEventListener('submit',e=>{e.preventDefault();addUser()});
 $('#oldForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('#oldPw').value;stepMsg('#old-msg','Recuperando…');
   try{const enc=await fetchOld();if(!enc){stepMsg('#old-msg','No hay datos anteriores en el sitio.','warn');return}
