@@ -54,7 +54,7 @@ export function cursos(el) {
       { k: 'dest', l: 'Dirigido a', num: 1, v: x => (x.c.puestos || []).length, html: x => (x.c.puestos || []).length ? `<span data-tip="${esc(esc(resumenDest(x.c)))}" tabindex="0">${fN(x.c.puestos.length)}</span>` : '<span class="muted">—</span>' },
       { k: 'ins', l: 'Inscritos', num: 1, v: x => x.r.inscritos, html: x => fN(x.r.inscritos) },
       { k: 'ter', l: 'Terminado', num: 1, v: x => x.r.inscritos ? x.r.terminados / x.r.inscritos : -1, html: x => x.r.inscritos ? fP(x.r.terminados / x.r.inscritos) : '<span class="muted">—</span>' },
-    ], { empty: S.cursos.length ? 'Ningún curso coincide con los filtros.' : 'Aún no hay cursos. Un administrador puede cargar la Matriz de Cursos desde Inicio.', onClick: e => { const b = e.target.closest('[data-id]'); if (b) abrirCurso(b.dataset.id); } });
+    ], { empty: S.cursos.length ? 'Ningún curso coincide con los filtros.' : (esAdmin() ? 'Aún no hay cursos. Carga la Matriz de Cursos en Configuración → Fuentes de datos.' : 'Aún no hay cursos. Un administrador debe cargar la Matriz de Cursos.'), onClick: e => { const b = e.target.closest('[data-id]'); if (b) abrirCurso(b.dataset.id); } });
   };
   draw();
   const nsel = () => { const b = $('#bulk'); if (!b) return; b.hidden = !el._sel?.size; $('#nsel').textContent = el._sel?.size || 0; };
