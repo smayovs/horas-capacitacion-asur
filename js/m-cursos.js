@@ -1,6 +1,6 @@
 // Cursos (catálogo) y Aprobación (flujo del procedimiento de aprobación y publicación)
 import { $, $$, esc, fN, fH, pl, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, areaNombre, areaDeCodigo, splitCodigo, xlsxDownload, norm, col, hoy } from './util.js';
-import { S, store, esAdmin, enAlcance, puedeEditarCurso, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, estadoFila, EST, nombreCompleto, cbCatalogo, flujoNombre } from './datos.js';
+import { S, store, esAdmin, enAlcance, puedeEditarCurso, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, estadoFila, EST, nombreCompleto, cbCatalogo, flujoNombre, planeado } from './datos.js';
 import { rerender } from './m-inicio.js';
 
 export const FLUJO = ['Borrador', 'En revisión', 'Devuelto', 'Aprobado', 'Publicado'];
@@ -15,7 +15,7 @@ export const CHECKLIST = [
   ['Calidad y claridad', 'El contenido es claro, completo y adecuado para el público objetivo.'],
   ['Cumplimiento normativo', 'El curso cumple con normativas internas y regulatorias aplicables, cuando corresponda.'],
 ];
-const F = { q: '', area: '', estado: '', flujo: '', tipo: '', rapida: false };
+const F = { q: '', area: '', estado: '', flujo: '', tipo: '', rapida: false, vista: 'cb' }; // vista: cb = en Coursebox, plan = planeados
 const tieneFicha = c => S.fichas.some(f => f.id === c.id);
 const areasCat = () => [...new Set(S.cursos.map(c => c.area).filter(Boolean))].sort();
 // personas cuyo puesto está entre los destinatarios del curso
@@ -23,40 +23,44 @@ export const destinatarios = c => (c.puestos || []).length ? S.personas.filter(p
 
 export function cursos(el) {
   const puedeCrear = esAdmin() || ['gerente', 'experto'].includes(S.me.rol);
+  if (/[?&]v=planeados/.test(location.hash)) F.vista = 'plan';
+  const PL = F.vista === 'plan', mios = S.cursos.filter(c => enAlcance(c.area)), nPlan = mios.filter(planeado).length;
   el.innerHTML = `<div class="page-title"><div><h2>Cursos</h2><p class="lead">Catálogo de cursos: estado en Coursebox, avance del flujo de aprobación, a quién van dirigidos y quiénes están inscritos. ${puedeCrear ? 'Pulsa un curso para ver y editar su detalle.' : 'Pulsa un curso para ver su detalle.'}</p></div>
     <div class="actions" style="margin:0">${puedeCrear ? '<button class="btn" id="nuevo">Nuevo curso</button>' : ''}${esAdmin() ? '<button class="btn secondary" id="cbComp">Comparar con Coursebox</button>' : ''}<button class="btn secondary" id="xls">Descargar matriz</button></div></div>
     ${puedeCrear ? `<div class="quick-bar"><label class="switch"><input type="checkbox" id="rapida" ${F.rapida ? 'checked' : ''}><span></span>Edición rápida</label><span class="hint">${F.rapida ? (esAdmin() ? 'Cambia el estado en Coursebox y las horas directo en la tabla; se guarda al instante y queda en el historial del curso.' : 'Cambia las horas de tus cursos directo en la tabla. El estado en Coursebox lo cambia el Administrador.') : 'Actívala para cambiar estado en Coursebox y horas sin abrir cada curso.'}</span>
       <span class="bulk" id="bulk" hidden><b id="nsel">0</b> seleccionados · Cambiar estado a ${ESTADOS.map(e => `<button class="btn secondary s" data-bulk="${e}">${e}</button>`).join('')}</span></div>` : ''}
     <div id="sinCat"></div>
+    <div class="vista-cur"><div class="seg big" role="group" aria-label="Qué cursos ver"><button type="button" data-vista="cb" aria-pressed="${!PL}">En Coursebox <b>${fN(mios.length - nPlan)}</b></button><button type="button" data-vista="plan" aria-pressed="${PL}">Planeados <b>${fN(nPlan)}</b></button></div>
+      <p class="hint">${PL ? 'Cursos de la Matriz que aún no existen en Coursebox. Cuando se crean allá, pasan solos a “En Coursebox” con la consulta de cada mañana; desde ahí entran al flujo de aprobación.' : 'Cursos que ya existen en Coursebox: cuentan en Inicio, Aprobación y Fichas técnicas.'}</p></div>
     <div class="toolbar">
       <label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Código o nombre" value="${esc(F.q)}"></label>
       <details class="filtros-mas" id="fmas"><summary>Filtros${[F.area, F.estado, F.flujo, F.tipo].filter(Boolean).length ? ` (${[F.area, F.estado, F.flujo, F.tipo].filter(Boolean).length})` : ''}</summary><div class="filtros-in">
       <label class="fld"><span class="label">Área del curso</span><select id="fa"><option value="">Todas</option>${opts(areasCat().map(a => [a, a + ' · ' + areaNombre(a)]), F.area)}</select></label>
-      <label class="fld"><span class="label">Estado en Coursebox</span><select id="fe"><option value="">Todos</option>${opts(ESTADOS, F.estado)}<option value="activo" ${F.estado === 'activo' ? 'selected' : ''}>Activos (Público o Restringido)</option></select></label>
-      <label class="fld"><span class="label">Etapa de aprobación</span><select id="ff"><option value="">Todas</option>${opts(FLUJO.map(f => [f, flujoNombre(f)]), F.flujo)}</select></label>
+      <label class="fld" ${PL ? 'hidden' : ''}><span class="label">Estado en Coursebox</span><select id="fe"><option value="">Todos</option>${opts(ESTADOS, F.estado)}<option value="activo" ${F.estado === 'activo' ? 'selected' : ''}>Activos (Público o Restringido)</option></select></label>
+      <label class="fld" ${PL ? 'hidden' : ''}><span class="label">Etapa de aprobación</span><select id="ff"><option value="">Todas</option>${opts(FLUJO.map(f => [f, flujoNombre(f)]), F.flujo)}</select></label>
       <label class="fld"><span class="label">Tipo</span><select id="ft"><option value="">Todos</option>${opts(['Normativo', 'No Normativo'], F.tipo)}</select></label>
     </div></details></div>
     <div class="panel-s"><div id="tabla"></div></div>`;
   if (matchMedia('(min-width:761px)').matches || [F.area, F.estado, F.flujo, F.tipo].some(Boolean)) $('#fmas').open = true;
   const draw = () => {
     const q = norm(F.q);
-    const rows = S.cursos.filter(c => enAlcance(c.area) && (!q || norm(c.codigo + ' ' + c.nombre).includes(q)) && (!F.area || c.area === F.area)
-      && (!F.estado || (F.estado === 'activo' ? c.estado !== 'Borrador' : c.estado === F.estado)) && (!F.flujo || (c.flujo || 'Borrador') === F.flujo) && (!F.tipo || c.tipo === F.tipo))
+    const rows = mios.filter(c => planeado(c) === PL && (!q || norm(c.codigo + ' ' + c.nombre).includes(q)) && (!F.area || c.area === F.area)
+      && (PL || !F.estado || (F.estado === 'activo' ? c.estado !== 'Borrador' : c.estado === F.estado)) && (PL || !F.flujo || (c.flujo || 'Borrador') === F.flujo) && (!F.tipo || c.tipo === F.tipo))
       .map(c => ({ c, r: resumenCurso(c), d: destinatarios(c).length }));
     const R = F.rapida, sel = el._sel || (el._sel = new Set());
     table($('#tabla'), rows, [
-      ...(R && esAdmin() ? [{ k: 'sel', l: '', html: x => `<input type="checkbox" class="rowsel" data-sel="${esc(x.c.id)}" ${sel.has(x.c.id) ? 'checked' : ''} aria-label="Seleccionar ${esc(x.c.nombre)}">` }] : []),
+      ...(R && esAdmin() && !PL ? [{ k: 'sel', l: '', html: x => `<input type="checkbox" class="rowsel" data-sel="${esc(x.c.id)}" ${sel.has(x.c.id) ? 'checked' : ''} aria-label="Seleccionar ${esc(x.c.nombre)}">` }] : []),
       { k: 'curso', l: 'Curso', v: x => x.c.codigo + ' ' + x.c.nombre, html: x => `<span class="code">${esc(x.c.codigo)}</span><button class="cname-btn" data-id="${esc(x.c.id)}">${esc(x.c.nombre)}</button>` },
       { k: 'area', l: 'Área del curso', v: x => x.c.area, html: x => esc(x.c.area) },
       { k: 'tipo', l: 'Tipo', cls: 'opt', v: x => x.c.tipo, html: x => esc(x.c.tipo) },
-      { k: 'estado', l: 'Coursebox', v: x => x.c.estado, html: x => R && esAdmin() ? `<select class="inl est-${norm(x.c.estado)}" data-est="${esc(x.c.id)}" aria-label="Estado en Coursebox de ${esc(x.c.nombre)}">${opts(ESTADOS, x.c.estado)}</select>` : estadoBadge(x.c.estado) },
-      { k: 'flujo', l: 'Aprobación', v: x => FLUJO.indexOf(x.c.flujo || 'Borrador'), html: x => flujoBadge(x.c.flujo) },
+      ...(PL ? [] : [{ k: 'estado', l: 'Coursebox', v: x => x.c.estado, html: x => R && esAdmin() ? `<select class="inl est-${norm(x.c.estado)}" data-est="${esc(x.c.id)}" aria-label="Estado en Coursebox de ${esc(x.c.nombre)}">${opts(ESTADOS, x.c.estado)}</select>` : estadoBadge(x.c.estado) },
+      { k: 'flujo', l: 'Aprobación', v: x => FLUJO.indexOf(x.c.flujo || 'Borrador'), html: x => flujoBadge(x.c.flujo) }]),
       { k: 'dur', l: 'Horas', num: 1, v: x => x.c.duracion ?? -1, html: x => R && puedeEditarCurso(x.c) ? `<input class="inl num" type="number" min="0" step="0.5" data-dur="${esc(x.c.id)}" value="${x.c.duracion ?? ''}" aria-label="Horas de ${esc(x.c.nombre)}">` : x.c.duracion == null ? '<span class="muted">—</span>' : fN(x.c.duracion) },
       { k: 'ficha', l: 'Ficha', cls: 'opt', v: x => tieneFicha(x.c) ? 1 : 0, html: x => tieneFicha(x.c) ? badge('Sí', 'ok') : badge('No', 'warn') },
       { k: 'dest', l: 'Dirigido a', num: 1, cls: 'opt', v: x => (x.c.puestos || []).length, html: x => (x.c.puestos || []).length ? `<span data-tip="${esc(esc(resumenDest(x.c)))}" tabindex="0" aria-label="${fN(x.c.puestos.length)} puestos. ${esc(resumenDest(x.c).replace(/\n/g, '. '))}">${fN(x.c.puestos.length)}</span>` : '<span class="muted">—</span>' },
-      { k: 'ins', l: 'Inscritos', num: 1, v: x => x.r.inscritos, html: x => fN(x.r.inscritos) },
-      { k: 'ter', l: 'Terminado', num: 1, cls: 'opt', v: x => x.r.inscritos ? x.r.terminados / x.r.inscritos : -1, html: x => x.r.inscritos ? fP(x.r.terminados / x.r.inscritos) : '<span class="muted">—</span>' },
-    ], { empty: S.cursos.length ? 'Ningún curso coincide con los filtros.' : (esAdmin() ? 'Aún no hay cursos. Carga la Matriz de Cursos en Configuración → Fuentes de datos.' : 'Aún no hay cursos. Un administrador debe cargar la Matriz de Cursos.'), onClick: e => { const b = e.target.closest('[data-id]'); if (b) abrirCurso(b.dataset.id); } });
+      ...(PL ? [] : [{ k: 'ins', l: 'Inscritos', num: 1, v: x => x.r.inscritos, html: x => fN(x.r.inscritos) },
+      { k: 'ter', l: 'Terminado', num: 1, cls: 'opt', v: x => x.r.inscritos ? x.r.terminados / x.r.inscritos : -1, html: x => x.r.inscritos ? fP(x.r.terminados / x.r.inscritos) : '<span class="muted">—</span>' }]),
+    ], { empty: PL && !nPlan ? 'No hay cursos planeados: todos los de la Matriz ya están en Coursebox.' : S.cursos.length ? 'Ningún curso coincide con los filtros.' : (esAdmin() ? 'Aún no hay cursos. Carga la Matriz de Cursos en Configuración → Fuentes de datos.' : 'Aún no hay cursos. Un administrador debe cargar la Matriz de Cursos.'), onClick: e => { const b = e.target.closest('[data-id]'); if (b) abrirCurso(b.dataset.id); } });
   };
   draw();
   const nsel = () => { const b = $('#bulk'); if (!b) return; b.hidden = !el._sel?.size; $('#nsel').textContent = el._sel?.size || 0; };
@@ -74,6 +78,7 @@ export function cursos(el) {
     }
   });
   el.addEventListener('click', async e => {
+    const vb = e.target.closest('[data-vista]'); if (vb) { F.vista = vb.dataset.vista; F.estado = F.flujo = ''; el._sel = new Set(); history.replaceState(null, '', F.vista === 'plan' ? '#cursos?v=planeados' : '#cursos'); rerender(); return; }
     const b = e.target.closest('[data-bulk]'); if (!b) return;
     const l = [...el._sel].map(id => S.cursos.find(c => c.id === id)).filter(Boolean);
     if (await cambiarEstado(l, b.dataset.bulk)) { el._sel = new Set(); draw(); nsel(); }
@@ -325,7 +330,7 @@ function publicar(c) {
 
 // ---------- vista Aprobación ----------
 export function aprobacion(el) {
-  const cs = S.cursos.filter(c => enAlcance(c.area));
+  const cs = S.cursos.filter(c => enAlcance(c.area) && !planeado(c));
   const reg = cs.flatMap(c => (c.historial || []).map(h => ({ ...h, curso: c }))).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const DESC = { 'Borrador': 'El Experto lo desarrolla', 'En revisión': 'Espera revisión del Gerente', 'Devuelto': 'Con comentarios del Gerente', 'Aprobado': 'Listo para publicar', 'Publicado': 'Disponible en Coursebox' };
   el.innerHTML = `<div class="page-title"><div><h2>Aprobación y publicación</h2><p class="lead">El Experto desarrolla el curso y lo envía a revisión; el Gerente lo revisa con el checklist y lo aprueba o lo devuelve; el Administrador hace la verificación técnica y lo publica.</p></div>
@@ -382,6 +387,21 @@ const numH = v => v === '' || v == null || isNaN(+v) ? null : +v;
 // si Coursebox no trae horas no se marca diferencia (no se borra el dato del portal)
 const mismasHoras = (a, b) => { a = numH(a); b = numH(b); return b == null || (a != null && Math.abs(a - b) < 0.01); };
 let CB = null; // última consulta
+// al entrar el Administrador: los cursos que la foto diaria encontró en Coursebox quedan vinculados (cbId);
+// así un curso planeado pasa solo a "En Coursebox" para todos los perfiles
+export async function vincularCoursebox() {
+  if (!esAdmin() || !S.fotoCB?.datos?.ok) return;
+  const ahora = new Date().toISOString(), out = [];
+  for (const { c, x } of cruzar(S.fotoCB.datos).pares) {
+    if (c.cbId) continue;
+    const n = { ...c, cbId: x.id };
+    if (planeado(c)) n.historial = [...(c.historial || []), { fecha: ahora, por: 'Consulta diaria', nombre: 'Coursebox', accion: 'Pasó de planeado a En Coursebox: ya existe en Coursebox' }];
+    out.push(n);
+  }
+  if (!out.length) return;
+  try { await store.saveMany('gc_cursos', out); out.forEach(n => { const i = S.cursos.findIndex(y => y.id === n.id); S.cursos[i] = n; }); indexar(); }
+  catch (e) { console.warn('No se pudieron vincular cursos con Coursebox', e); }
+}
 // resumen de la foto diaria para Inicio: diferencias por revisar, fecha y error de la última consulta
 export function avisoCoursebox() {
   const f = S.fotoCB; if (!f) return null;
@@ -390,7 +410,7 @@ export function avisoCoursebox() {
     consultado: f.consultado, error: f.error, viejo: !f.consultado || Date.now() - new Date(f.consultado) > 2.5 * 864e5 };
 }
 
-function cruzar(cb) {
+export function cruzar(cb) {
   const porCod = new Map(S.cursos.filter(c => c.codigo).map(c => [c.codigo.toUpperCase(), c])), porNom = new Map(S.cursos.map(c => [norm(c.nombre), c]));
   const porCb = new Map(S.cursos.filter(c => c.cbId).map(c => [c.cbId, c]));
   const usados = new Set(), pares = [], soloCB = [];

@@ -21,6 +21,10 @@ export const PERMISOS_BASE = {
 export const S = { me: null, cursos: [], fichas: [], personas: [], altas: [], correos: [], config: {}, reporte: null, perfiles: [] };
 
 export const esAdmin = () => S.me?.rol === 'admin';
+// curso planeado = está en la Matriz pero aún no existe en Coursebox (backlog). Existe en Coursebox si la consulta diaria
+// lo encontró (cbId), si ya tiene inscritos en el reporte, o si su estado o su etapa de aprobación ya avanzaron.
+export const enCoursebox = c => !!c.cbId || (c.estado && c.estado !== 'Borrador') || (c.flujo && c.flujo !== 'Borrador') || IX.porCurso.has(c.id);
+export const planeado = c => !enCoursebox(c);
 export const permisos = () => ({ ...PERMISOS_BASE, ...(S.config.permisos || {}) });
 export function puedeVer(mod, me = S.me) {
   if (!me) return false;

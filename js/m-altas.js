@@ -1,4 +1,5 @@
 // Altas Coursebox: junta plantillas de empresas, valida y genera el CSV de importación (uno por grupo)
+import { guiaHTML } from './guias.js';
 import { $, $$, esc, fN, pl, fDate, toast, opts, badge, norm, col, isEmail, toCSV, download, uid, hoy, dropHTML, dropZone, cleanNombre } from './util.js';
 import { S, store, esAdmin, personaDesdeFila, nombreCompleto, general } from './datos.js';
 import { rerender } from './m-inicio.js';
@@ -41,7 +42,7 @@ export default async function altas(el) {
     <div class="grid2" style="margin-top:20px">
       <section class="panel-s"><h2>1 · Agregar personas</h2>
         <div class="stack-v" style="margin-top:12px">
-          ${dropHTML('Plantillas de empresas (.xlsx)', 'Plantilla_Alta_Capacitacion_ASUR llenas; puedes soltar varias a la vez.', '.xlsx', true)}
+          ${dropHTML('Plantillas de empresas (.xlsx)', 'Plantilla_Alta_Capacitacion_ASUR llenas; puedes soltar varias a la vez.', '.xlsx', true)}${guiaHTML('altas')}
           <details class="box"><summary>Pegar desde Excel</summary>
             <p class="hint">Columnas en este orden: Nombre(s) · Apellido(s) · Correo · Puesto · Área (opcional) · Empresa (opcional).</p>
             <label class="fld"><span class="label">Empresa para las filas sin empresa</span><input id="pe-emp" list="dl-emp" placeholder="p. ej. Aeropuerto de Cancún (ASUR)"></label>

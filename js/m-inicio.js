@@ -1,7 +1,8 @@
 // Inicio: tablero con el estado de la capacitación (los archivos se cargan en Configuración → Fuentes de datos)
 import { $, esc, fN, fP, toast, readText, splitCodigo, areaDeCodigo, norm, pl, fDate, areaNombre, col } from './util.js';
 import { avisoCoursebox } from './m-cursos.js';
-import { S, DEMO, store, esAdmin, enAlcance, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, personaDesdeFila, estadoFila, flujoNombre } from './datos.js';
+import { desactualizadas } from './m-fichas.js';
+import { S, DEMO, store, esAdmin, enAlcance, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, personaDesdeFila, estadoFila, flujoNombre, planeado } from './datos.js';
 
 export const rerender = () => window.dispatchEvent(new Event('gc:render'));
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -9,7 +10,8 @@ const FLUJO = ['Borrador', 'En revisión', 'Devuelto', 'Aprobado', 'Publicado'];
 let serieMes = 'i'; // i = inscripciones, fin = cursos terminados
 
 export default function inicio(el) {
-  const cs = S.cursos.filter(c => enAlcance(c.area)), rol = S.me.rol;
+  // Inicio cuenta solo cursos que ya existen en Coursebox; los planeados van aparte
+  const mios = S.cursos.filter(c => enAlcance(c.area)), cs = mios.filter(c => !planeado(c)), nPlan = mios.length - cs.length, rol = S.me.rol;
   const R = new Map(cs.map(c => [c.id, resumenCurso(c)]));
   const sum = k => cs.reduce((a, c) => a + R.get(c.id)[k], 0);
   const ins = sum('inscritos'), ter = sum('terminados'), pro = sum('progreso'), sin = ins - ter - pro;
@@ -34,6 +36,9 @@ export default function inicio(el) {
   const cb = esAdmin() ? avisoCoursebox() : null;
   if (cb?.n) pend.push([`Coursebox: ${[cb.dif && pl(cb.dif, 'curso con diferencias', 'cursos con diferencias') + ' de estado u horas', cb.solo && pl(cb.solo, 'curso nuevo', 'cursos nuevos') + ' que no está en el catálogo'].filter(Boolean).join(' y ')}`, '#cursos/coursebox', 'Revisar', 'info']);
   if (cb && (cb.error || cb.viejo)) pend.push([cb.error ? `La consulta diaria a Coursebox falló: ${esc(cb.error)}` : 'La consulta diaria a Coursebox no ha corrido en más de dos días', '#cursos/coursebox', 'Ver', 'warn']);
+  if (puedeVer('fichas')) { const nr = S.fichas.filter(f => f.porRevisar && enAlcance(f.area)).length; if (nr) pend.push([pl(nr, 'ficha creada', 'fichas creadas') + ' desde Coursebox por revisar', '#fichas?f=rev', 'Revisar', '']); }
+  const des = esAdmin() ? desactualizadas().size : 0;
+  if (des) pend.push([pl(des, 'curso cambió', 'cursos cambiaron') + ' en Coursebox después de hacer su ficha técnica', '#fichas?f=des', 'Ver', 'warn']);
   const porAsignar = cs.filter(c => /-X+$/i.test(c.codigo || '')).length;
   if (porAsignar && esAdmin()) pend.push([pl(porAsignar, 'curso tiene', 'cursos tienen') + ' el código por asignar (terminan en X)', '#cursos', 'Ver', '']);
   const sinPuesto = S.personas.filter(p => !p.puesto).length;
@@ -61,7 +66,7 @@ export default function inicio(el) {
   </section>
   ${vacio ? `<div class="empty-card"><h3>Aún no hay cursos en el portal</h3><p>${esAdmin() ? 'Empieza cargando la Matriz de Cursos y la lista de usuarios de Coursebox.' : 'Un administrador debe cargar la Matriz de Cursos.'}</p>${esAdmin() ? '<a class="btn" href="#config/fuentes">Ir a Fuentes de datos</a>' : ''}</div>` : ''}
   <div class="tiles">
-    ${tile(fN(cs.length), 'Cursos en catálogo', `${fN(pub)} públicos · ${fN(res)} restringidos · ${fN(bor)} borrador en Coursebox`, '#cursos', 'book')}
+    ${tile(fN(cs.length), 'Cursos en Coursebox', `${fN(pub)} públicos · ${fN(res)} restringidos · ${fN(bor)} borrador${nPlan ? ` · ${fN(nPlan)} planeados aparte` : ''}`, '#cursos', 'book')}
     ${tile(fN(pub + res), 'Activos en Coursebox', pct(pub + res, cs.length) + ' del catálogo', '#cursos', 'play')}
     ${tile(fN(S.personas.length), 'Personas en la plataforma', S.personas.length ? `Usuarios de Coursebox · ${fN(S.personas.filter(p => /@asur\.com\.mx$/i.test(p.email)).length)} con correo @asur.com.mx` : 'Carga la lista de usuarios', puedeVer('personas') ? '#personas' : '', 'users')}
     ${tile(fN(ins), 'Inscripciones en el catálogo', `${fN(ter)} terminadas · ${fN(pro)} en progreso${fueraIns ? ` · sin contar ${fN(fueraIns)} de cursos fuera del catálogo` : ''}`, '', 'check')}

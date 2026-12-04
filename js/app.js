@@ -2,14 +2,15 @@
 import { $, esc, toast, closeDrawer } from './util.js';
 import { S, DEMO, DOMAIN, MODULOS, ROLES, puedeVer, esAdmin, initSupabase, cargarTodo, store } from './datos.js';
 import inicio from './m-inicio.js';
-import { cursos, aprobacion } from './m-cursos.js';
+import { cursos, aprobacion, vincularCoursebox } from './m-cursos.js';
 import fichas from './m-fichas.js';
 import personas from './m-personas.js';
 import altas from './m-altas.js';
 import correos from './m-correos.js';
 import config, { SECCIONES } from './m-config.js';
+import paginaAyuda from './guias.js';
 
-const VISTAS = { inicio, cursos, aprobacion, fichas, personas, altas, correos, config, horas: renderHoras };
+const VISTAS = { inicio, cursos, aprobacion, fichas, personas, altas, correos, config, horas: renderHoras, ayuda: el => paginaAyuda(el, esAdmin()) };
 let sb = null, tab = 'inicio', gateMode = 'login';
 
 // ---------- Horas: la app de Horas va en un iframe y se maneja desde el menú del portal ----------
@@ -45,9 +46,10 @@ const ICO = {
   correos: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
   horas: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
   config: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  ayuda: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17.2v.1"/>',
 };
 const GRUPOS = [['', ['inicio']], ['Catálogo', ['cursos', 'aprobacion', 'fichas']], ['Participantes', ['personas', 'altas']], ['Comunicación', ['correos']], ['Seguimiento', ['horas']]];
-const NOMBRE = { fichas: 'Fichas técnicas', altas: 'Altas en Coursebox', horas: 'Horas de capacitación' };
+const NOMBRE = { fichas: 'Fichas técnicas', altas: 'Altas en Coursebox', horas: 'Horas de capacitación', ayuda: 'Ayuda' };
 const nom = id => NOMBRE[id] || (MODULOS.find(m => m[0] === id) || [])[1];
 function pendientesAprob() { // cursos esperando una acción en el flujo
   return S.cursos.filter(c => c.flujo === 'En revisión' || c.flujo === 'Aprobado').length;
@@ -63,7 +65,7 @@ function renderNav() {
       + (cur && hijos.length ? `<div class="nav-sub">${hijos.map(([h, l, on]) => `<a href="#${h}" ${on ? 'aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</div>` : '');
   };
   nav.innerHTML = GRUPOS.map(([g, ids]) => { const v = ids.filter(id => puedeVer(id)); return v.length ? `<div class="nav-g">${g ? `<p class="nav-gt">${g}</p>` : ''}${v.map(item).join('')}</div>` : ''; }).join('')
-    + (puedeVer('config') ? `<div class="nav-g nav-end">${item('config')}</div>` : '');
+    + `<div class="nav-g nav-end">${item('ayuda')}${puedeVer('config') ? item('config') : ''}</div>`;
   $('#topCur').textContent = nom(tab) || '';
   if (tab === 'horas') pintarHorasSub();
   // la sub-sección activa queda a la vista dentro del menú
@@ -92,7 +94,7 @@ export function render() {
 function route() {
   if (location.hash === '#usuarios') { location.replace('#config/usuarios'); return; }
   const t = (location.hash.slice(1).split(/[/?]/)[0]) || 'inicio';
-  const nuevo = S.me && puedeVer(t) ? t : 'inicio';
+  const nuevo = S.me && (t === 'ayuda' || puedeVer(t)) ? t : 'inicio';
   menu(false);
   // dentro de Horas solo cambia la sección del iframe, sin recargarlo
   const fr = $('#horasFrame');
@@ -131,7 +133,7 @@ async function afterAuth(session) {
   const { data: p, error } = await sb.from('perfiles').select('*').eq('email', email).maybeSingle();
   if (error || !p) { S.me = null; await sb.auth.signOut(); gateError(error ? esc(error.message) : `<b>Tu correo ${esc(email)} no tiene acceso.</b> Pide a un administrador que te agregue.`); return; }
   S.me = { ...p, areas: p.areas || [], modulos: p.modulos || {} };
-  try { await cargarTodo(); }
+  try { await cargarTodo(); await vincularCoursebox(); }
   catch (e) { toast(/gc_|relation|does not exist/i.test(e.message) ? 'Falta ejecutar supabase/portal.sql en Supabase.' : 'No se pudieron cargar los datos: ' + e.message, true); }
   route();
 }

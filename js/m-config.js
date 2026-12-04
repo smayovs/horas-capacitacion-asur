@@ -1,4 +1,5 @@
 // Configuración (solo Administrador): fuentes de datos, datos generales, áreas y puestos, fichas, correos, usuarios, permisos y respaldo
+import { guiaHTML } from './guias.js';
 import { $, $$, esc, fN, fDate, toast, dropHTML, dropZone, readText, download, hoy, AREAS_DEF, setAreas, areaNombre, fileToDataURL, col, norm } from './util.js';
 import { S, DEMO, store, general, GENERAL_DEF, indexar, parseReporte } from './datos.js';
 import { rerender, importarMatriz, importarUsuarios } from './m-inicio.js';
@@ -34,17 +35,17 @@ const head = (t, d, extra = '') => `<div class="sec-head"><div><h2>${t}</h2>${d 
 function fuentes(el) {
   const F = S.config.fuentes || {};
   const meta = (k, hay) => F[k] ? `Última carga ${fDate(F[k].fecha)}${F[k].archivo ? ' · ' + esc(F[k].archivo) : ''}${F[k].por ? ' · ' + esc(F[k].por) : ''}` : hay ? 'Cargado; la fecha de la carga no quedó registrada' : 'Sin cargar todavía';
-  el.innerHTML = `${head('Fuentes de datos', 'El portal no se conecta a Coursebox: se alimenta con estos archivos. Vuelve a cargarlos cuando cambien; no se pierde lo que ya capturaste en el portal.')}
+  el.innerHTML = `${head('Fuentes de datos', 'Cada mañana el portal consulta solo el catálogo de Coursebox; la Matriz, los usuarios y el avance llegan con estos archivos. Vuelve a cargarlos cuando cambien: no se pierde lo que ya capturaste. Todos los instructivos juntos están en <a href="#ayuda">Ayuda</a>.')}
     <div class="fuentes">
       <div class="fuente"><div class="f-top"><h3>Matriz de Cursos</h3><span class="badge ${S.cursos.length ? 'ok' : 'warn'}">${S.cursos.length ? fN(S.cursos.length) + ' cursos' : 'Vacío'}</span></div>
         <p class="hint">${meta('matriz', S.cursos.length)}</p>
-        ${dropHTML('Matriz de Cursos (.xlsx)', 'Estado, tipo, duración y puestos a los que va dirigido cada curso. Conserva el flujo de aprobación y las notas de cada curso.', '.xlsx,.xls')}</div>
+        ${dropHTML('Matriz de Cursos (.xlsx)', 'Estado, tipo, duración y puestos a los que va dirigido cada curso. Conserva el flujo de aprobación y las notas de cada curso.', '.xlsx,.xls')}${guiaHTML('matriz')}</div>
       <div class="fuente"><div class="f-top"><h3>Usuarios de Coursebox</h3><span class="badge ${S.personas.length ? 'ok' : 'warn'}">${S.personas.length ? fN(S.personas.length) + ' personas' : 'Vacío'}</span></div>
         <p class="hint">${meta('usuarios', S.personas.length)}</p>
-        ${dropHTML('Lista de usuarios de Coursebox (.csv)', 'Firstname, Lastname, Email, Empresa o Dependencia, Puesto. Si vienen vacíos, se conservan empresa y puesto ya capturados.', '.csv')}</div>
+        ${dropHTML('Lista de usuarios de Coursebox (.csv)', 'Firstname, Lastname, Email, Empresa o Dependencia, Puesto. Si vienen vacíos, se conservan empresa y puesto ya capturados.', '.csv')}${guiaHTML('usuarios')}</div>
       <div class="fuente"><div class="f-top"><h3>Avance de los cursos</h3><span class="badge ${S.reporte ? 'ok' : 'warn'}">${S.reporte ? fN((S.reporte.cursos || []).length) + ' cursos' : 'Sin publicar'}</span></div>
         <p class="hint">${S.reporte ? 'Datos al ' + fDate(S.reporte.fecha || S.reporte.generado) : 'Aún no hay reporte'}</p>
-        ${DEMO ? dropHTML('Reporte de avance de Coursebox (.csv)', 'El reporte “all-courses”. Solo en demostración: en el portal real lo publica Horas.', '.csv') : `<p class="msg">Lo publica el módulo de Horas: ve a <a href="#horas">Horas</a> → Actualizar y sube el reporte de Coursebox. Inscritos y avance de todo el portal salen de ahí.</p>`}</div>
+        ${DEMO ? dropHTML('Reporte de avance de Coursebox (.csv)', 'El reporte “all-courses”. Solo en demostración: en el portal real lo publica Horas.', '.csv') : `<p class="msg">Lo publica el módulo de Horas: ve a <a href="#horas">Horas</a> → Actualizar y sube el reporte de Coursebox. Inscritos y avance de todo el portal salen de ahí.</p>`}${guiaHTML('reporte')}</div>
     </div>`;
   const d = el.querySelectorAll('.drop');
   dropZone(d[0], '.xlsx', fs => importarMatriz(fs[0]));

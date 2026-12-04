@@ -588,3 +588,20 @@ body:not(.locked) .side{display:flex}
 /* logo pequeño del menú contraído: mismo color que el logo completo */
 .logo-mini{color:#fff}
 .logo-mini use,.logo-mini path{fill:currentColor}
+
+/* Cursos: en Coursebox / planeados */
+.vista-cur{display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;margin:4px 0 14px}
+.vista-cur .hint{margin:0;max-width:72ch}
+.vista-cur .seg b{font-variant-numeric:tabular-nums;margin-left:4px}
+
+/* instructivos de carga */
+.guia{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.guia>summary{cursor:pointer;font-weight:600;color:var(--link);min-height:32px;display:flex;align-items:center;gap:6px;list-style:none}
+.guia>summary::-webkit-details-marker{display:none}
+.guia>summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+.guia[open]>summary::before{transform:rotate(45deg)}
+.guia-meta{display:flex;flex-direction:column;gap:2px;font-size:.875rem;color:var(--ink-2);margin:8px 0}
+.guia-pasos{margin:8px 0;padding-left:1.4em;display:grid;gap:6px;max-width:72ch}
+.guia-ojo{margin:8px 0 0;padding:10px 12px 10px 2em;background:var(--surface);border-radius:var(--r);font-size:.875rem;color:var(--ink-2);display:grid;gap:4px;max-width:72ch}
+.guia-sec{margin-top:16px}.guia-sec h2{margin-bottom:4px}
+.guia-res td,.guia-res th{vertical-align:top}

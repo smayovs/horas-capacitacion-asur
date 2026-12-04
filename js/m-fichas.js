@@ -1,8 +1,9 @@
 // Fichas técnicas: lee el PDF que exporta Coursebox, completa con valores típicos y descarga el Word oficial
-import { $, $$, esc, fN, fP, fDate, toast, table, opts, badge, areaNombre, areaDeCodigo, splitCodigo, dropHTML, dropZone, download, norm, hoy, col } from './util.js';
-import { S, store, enAlcance, puedeEditarCurso, esAdmin, cursoId, nuevoCurso, indexar, general, cbCatalogo, cbCurso } from './datos.js';
+import { $, $$, esc, fN, fP, pl, fDate, toast, table, opts, badge, areaNombre, areaDeCodigo, splitCodigo, dropHTML, dropZone, download, norm, hoy, col } from './util.js';
+import { S, store, enAlcance, puedeEditarCurso, esAdmin, cursoId, nuevoCurso, indexar, general, cbCatalogo, cbCurso, planeado } from './datos.js';
 import { rerender } from './m-inicio.js';
-import { flujoBadge } from './m-cursos.js';
+import { flujoBadge, cruzar } from './m-cursos.js';
+import { guiaHTML } from './guias.js';
 
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
 export const DEFAULTS = { modalidad: 'Virtual', estrategia: 'E-Learning', material: 'LMS', evaluacion: 'Cuestionario en línea', criterios: 'Mínimo 80% de aciertos', recursos: 'Plataforma Virtual', registro: 'Listas de inscripción y constancias emitidas' };
@@ -29,30 +30,35 @@ function numerar(tem) { const c = [0, 0, 0, 0]; return tem.map(t => { c[t.l]++; 
 export default function fichas(el) {
   const m = /#fichas\/(.+)/.exec(location.hash);
   if (m) return editor(el, decodeURIComponent(m[1]));
-  const cs = S.cursos.filter(c => enAlcance(c.area));
+  // los cursos planeados (aún no en Coursebox) no cuentan como pendientes de ficha; si ya tienen una, sí se listan
+  const cs = S.cursos.filter(c => enAlcance(c.area) && (!planeado(c) || S.fichas.some(f => f.id === c.id)));
   const puede = esAdmin() || ['gerente', 'experto'].includes(S.me.rol);
   const conF = cs.filter(c => S.fichas.some(f => f.id === c.id)), comp = conF.filter(c => !faltantes(S.fichas.find(f => f.id === c.id)).length);
+  const sinF = cs.filter(c => !S.fichas.some(f => f.id === c.id) && puedeEditarCurso(c)), DES = desactualizadas(), nRev = conF.filter(c => S.fichas.find(f => f.id === c.id).porRevisar).length;
   el.innerHTML = `<div class="page-title"><div><h2>Fichas técnicas</h2><p class="lead">Sube el PDF que exporta Coursebox (el portal toma nombre, código, objetivos y temario y propone el resto) o una ficha ya hecha en Word (.docx) con el formato oficial.</p></div>
-    <div class="actions" style="margin:0">${conF.length ? '<button class="btn secondary" id="zip">Descargar todas (.zip)</button>' : ''}</div></div>
+    <div class="actions" style="margin:0">${esAdmin() && sinF.length ? `<button class="btn" id="cbLote">Crear ${pl(sinF.length, 'ficha', 'fichas')} desde Coursebox</button>` : ''}${conF.length ? '<button class="btn secondary" id="zip">Descargar todas (.zip)</button>' : ''}</div></div>
+    <div id="cbProg" role="status" aria-live="polite"></div>
+    ${nRev || DES.size ? `<p class="msg warn">${[nRev && `<a href="#fichas?f=rev">${pl(nRev, 'ficha creada', 'fichas creadas')} desde Coursebox ${nRev === 1 ? 'está' : 'están'} por revisar</a>`, DES.size && `<a href="#fichas?f=des">${pl(DES.size, 'curso cambió', 'cursos cambiaron')} en Coursebox después de hacer su ficha</a>`].filter(Boolean).join(' · ')}.</p>` : ''}
     <div class="tiles">
       <div class="tile"><span class="v">${fN(conF.length)}<small> / ${fN(cs.length)}</small></span><span class="k">Cursos con ficha</span><span class="s">${cs.length ? fP(conF.length / cs.length) : '—'} del catálogo</span></div>
       <div class="tile ${conF.length - comp.length ? 'warn' : ''}"><span class="v">${fN(comp.length)}</span><span class="k">Fichas completas</span><span class="s">${conF.length - comp.length ? fN(conF.length - comp.length) + ' con campos por llenar' : 'Sin campos vacíos'}</span></div>
       <div class="tile ${cs.length - conF.length ? 'warn' : ''}"><span class="v">${fN(cs.length - conF.length)}</span><span class="k">Pendientes</span><span class="s">${fN(cs.filter(c => c.estado !== 'Borrador' && !S.fichas.some(f => f.id === c.id)).length)} ya publicados en Coursebox</span></div>
     </div>
-    ${puede ? `<div>${dropHTML('Subir PDF de Coursebox o fichas en Word', 'Arrastra uno o varios archivos .pdf o .docx. Cada uno se asocia a su curso por código o nombre; si no existe, se registra en desarrollo. Las fichas en Word se guardan directo.', '.pdf,.docx', true)}</div>` : ''}
-    ${ultimo ? resumenImport() : ''}
+    ${puede ? `<div>${dropHTML('Subir PDF de Coursebox o fichas en Word', 'Arrastra uno o varios archivos .pdf o .docx. Cada uno se asocia a su curso por código o nombre; si no existe, se registra en desarrollo. Las fichas en Word se guardan directo.', '.pdf,.docx', true)}${guiaHTML('fichas')}</div>` : ''}
+    ${ultimo ? resumenImport() : ''}${ultimoCB ? resumenCB() : ''}
     <div class="toolbar"><label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Código o nombre"></label>
-      <label class="fld"><span class="label">Mostrar</span><select id="fs">${opts([['', 'Todos'], ['no', 'Sin ficha'], ['mat', 'Solo en la Matriz (falta capturarla)'], ['inc', 'Ficha incompleta'], ['si', 'Ficha completa']])}</select></label></div>
+      <label class="fld"><span class="label">Mostrar</span><select id="fs">${opts([['', 'Todos'], ['no', 'Sin ficha'], ['mat', 'Solo en la Matriz (falta capturarla)'], ['inc', 'Ficha incompleta'], ['si', 'Ficha completa'], ['rev', 'Por revisar (creada desde Coursebox)'], ['des', 'Cambió en Coursebox después de la ficha']], (/[?&]f=(\w+)/.exec(location.hash) || [])[1] || '')}</select></label></div>
     <div class="panel-s"><div id="tabla"></div></div>`;
   const draw = () => {
     const q = norm($('#q').value), f = $('#fs').value;
     const rows = cs.map(c => { const fi = S.fichas.find(x => x.id === c.id); return { c, f: fi, p: fi ? completo(fi) : -1 }; })
-      .filter(x => (!q || norm(x.c.codigo + ' ' + x.c.nombre).includes(q)) && (!f || (f === 'no' ? !x.f : f === 'mat' ? !x.f && x.c.fichaMatriz : f === 'si' ? x.p === 1 : x.f && x.p < 1)));
+      .filter(x => (!q || norm(x.c.codigo + ' ' + x.c.nombre).includes(q)) && (!f || (f === 'no' ? !x.f : f === 'mat' ? !x.f && x.c.fichaMatriz : f === 'si' ? x.p === 1 : f === 'rev' ? x.f?.porRevisar : f === 'des' ? DES.has(x.c.id) : x.f && x.p < 1)));
     table($('#tabla'), rows, [
       { k: 'c', l: 'Curso', v: x => x.c.codigo + ' ' + x.c.nombre, html: x => `<span class="code">${esc(x.c.codigo)}</span><a class="cname-btn" href="#fichas/${encodeURIComponent(x.c.id)}">${esc(x.c.nombre)}</a>` },
       { k: 'a', l: 'Área del curso', v: x => x.c.area, html: x => esc(x.c.area) },
       { k: 'flujo', l: 'Aprobación', v: x => x.c.flujo, html: x => flujoBadge(x.c.flujo) },
       { k: 'p', l: 'Ficha', v: x => x.p, html: x => !x.f ? (x.c.fichaMatriz ? `<span class="badge warn" data-tip="La Matriz de Cursos dice que tiene ficha, pero aún no se captura en el portal" tabindex="0" aria-label="Solo en la Matriz: la Matriz dice que tiene ficha, pero aún no se captura en el portal">Solo en la Matriz</span>` : badge('Pendiente', 'warn')) : x.p === 1 ? badge('Completa', 'ok') : `<span class="minibar" data-tip="${esc(esc('Falta: ' + faltantes(x.f).join(', ')))}" tabindex="0" role="img" aria-label="${esc(`Ficha al ${fP(x.p)}. Falta: ${faltantes(x.f).join(', ')}`)}"><span style="width:${(x.p * 100).toFixed(0)}%"></span></span><small>${fP(x.p)}</small>` },
+      { k: 'rev', l: 'Revisión', v: x => x.f?.porRevisar ? 0 : DES.has(x.c.id) ? 1 : 2, html: x => [x.f?.porRevisar && badge('Por revisar', 'info'), DES.has(x.c.id) && `<span class="badge warn" data-tip="${esc(esc('Cambió en Coursebox el ' + fDate(DES.get(x.c.id))))}" tabindex="0">Cambió en Coursebox</span>`].filter(Boolean).join(' ') },
       { k: 'upd', l: 'Actualizada', v: x => x.f?._upd || x.f?.fecha || '', html: x => x.f ? fDate(x.f._upd || x.f.fecha) : '' },
       { k: 'd', l: '', html: x => x.f ? `<button class="btn secondary s" data-doc="${esc(x.c.id)}">Word</button>` : puede && puedeEditarCurso(x.c) ? `<a class="btn ghost s" href="#fichas/${encodeURIComponent(x.c.id)}">Crear</a>` : '' },
     ], { sort: 'p', onClick: e => { const b = e.target.closest('[data-doc]'); if (b) generarDocx(S.fichas.find(x => x.id === b.dataset.doc)); } });
@@ -60,8 +66,46 @@ export default function fichas(el) {
   draw(); $('#q').oninput = draw; $('#fs').onchange = draw;
   const dz = el.querySelector('.drop'); if (dz) dropZone(dz, '.pdf,.docx', subirVarios);
   const ci = $('#imp-x'); if (ci) ci.onclick = () => { ultimo = null; rerender(); };
+  const cx = $('#cbres-x'); if (cx) cx.onclick = () => { ultimoCB = null; rerender(); };
   const z = $('#zip'); if (z) z.onclick = () => zipTodas(conF.map(c => S.fichas.find(f => f.id === c.id)));
+  const lt = $('#cbLote'); if (lt) lt.onclick = () => crearDesdeCoursebox(sinF, lt);
 }
+
+// ---------- fichas en lote desde Coursebox: quedan "Por revisar" hasta que alguien las abra y guarde ----------
+let ultimoCB = null;
+async function crearDesdeCoursebox(lista, btn) {
+  if (!confirm(`Se crearán ${pl(lista.length, 'ficha', 'fichas')} con lo que hay en Coursebox (objetivos y temario) y los valores por defecto. Quedarán marcadas “Por revisar” hasta que el Experto o el Gerente las abra y las guarde. Nada cambia en Coursebox. ¿Continuar?`)) return;
+  btn.disabled = true; const prog = $('#cbProg'), res = [];
+  if (!catCB && S.fotoCB?.datos?.ok) catCB = S.fotoCB.datos; // la foto de la mañana evita volver a leer el catálogo
+  for (const [i, c] of lista.entries()) {
+    prog.innerHTML = `<p class="msg">Creando fichas desde Coursebox: ${fN(i + 1)} de ${fN(lista.length)} · <b>${esc(c.codigo || c.nombre)}</b></p>`;
+    try {
+      const x = await extraerCoursebox(c), b = base(c);
+      const o = { ...b, nombre: x.nombre || b.nombre, codigo: x.codigo || b.codigo, revision: x.revision || b.revision, objetivo: x.objetivo || x.descripcion || '',
+        objetivos: x.objetivos, temario: x.temario, id: c.id, area: c.area, fuente: 'Coursebox', fecha: hoy(), porRevisar: true, cbId: x.cbId, cbVersion: x.actualizado || null };
+      if (S.fichas.some(f => f.id === c.id)) throw new Error('ya tenía ficha; no se reemplazó.');
+      await store.save('gc_fichas', o); S.fichas.push(o);
+      res.push({ ok: true, id: c.id, codigo: o.codigo, nombre: o.nombre, nObj: o.objetivos.length, nTem: o.temario.length, falta: faltantes(o), avisos: x.avisos });
+    } catch (e) { console.error(e); res.push({ ok: false, codigo: c.codigo, nombre: c.nombre, error: e.message }); }
+  }
+  ultimoCB = res; indexar(); rerender();
+  const ok = res.filter(r => r.ok).length; toast(`${pl(ok, 'ficha creada', 'fichas creadas')} desde Coursebox${ok < res.length ? ` · ${fN(res.length - ok)} sin crear` : ''}.`, ok < res.length);
+}
+function resumenCB() {
+  const u = ultimoCB, ok = u.filter(r => r.ok);
+  return `<div class="msg ${u.some(r => !r.ok) ? 'warn' : 'ok'} imp-res"><div class="row-b"><b>${pl(ok.length, 'ficha creada', 'fichas creadas')} desde Coursebox · por revisar</b><button class="linkbtn" id="cbres-x">Ocultar</button></div>
+    <ul>${u.map(r => `<li><span class="code">${esc(r.codigo)}</span> ${r.ok ? `<a href="#fichas/${encodeURIComponent(r.id)}">${esc(r.nombre)}</a> · ${pl(r.nObj, 'objetivo', 'objetivos')}, ${pl(r.nTem, 'tema', 'temas')}${r.falta.length ? ' · falta: ' + esc(r.falta.join(', ')) : ''}${r.avisos?.length ? ` · <span data-tip="${esc(esc(r.avisos.join(' ')))}" tabindex="0" class="warn-t">${pl(r.avisos.length, 'aviso', 'avisos')}</span>` : ''}` : `${esc(r.nombre)}: ${esc(r.error)}`}</li>`).join('')}</ul></div>`;
+}
+// fichas cuyo curso cambió en Coursebox después de hacerlas o revisarlas (según la foto de la mañana): id del curso → fecha del cambio
+export function desactualizadas() {
+  const out = new Map(); if (!S.fotoCB?.datos?.ok) return out;
+  for (const { c, x } of cruzar(S.fotoCB.datos).pares) {
+    const f = S.fichas.find(y => y.id === c.id); if (!f || !x.actualizado) continue;
+    const ref = f.cbVersion || f._upd || f.fecha; if (ref && new Date(x.actualizado) > new Date(ref)) out.set(c.id, x.actualizado);
+  }
+  return out;
+}
+const versionCB = c => S.fotoCB?.datos?.ok ? cruzar(S.fotoCB.datos).pares.find(p => p.c.id === c.id)?.x.actualizado || null : null;
 
 // curso del catálogo para lo leído; si no existe se registra en borrador
 async function cursoPara(x, origen) {
@@ -184,7 +228,9 @@ function editor(el, id) {
   let cola = []; try { cola = JSON.parse(sessionStorage.getItem('gc-fichas-cola') || '[]'); } catch { }
   const sig = cola[cola.indexOf(id) + 1];
   const f = { ...base(c), ...(prev || {}) };
+  const cambioCB = desactualizadas().get(id);
   if (pdf) { // lo del PDF manda en nombre, código, revisión, objetivos y temario
+    if (pdf.archivo === 'Coursebox') Object.assign(f, { cbId: pdf.cbId, cbVersion: pdf.actualizado || null });
     Object.assign(f, { nombre: pdf.nombre || f.nombre, codigo: pdf.codigo || f.codigo, revision: prev?.revision || pdf.revision || f.revision, objetivo: pdf.objetivo || f.objetivo || pdf.descripcion, objetivos: pdf.objetivos.length ? pdf.objetivos : f.objetivos, temario: pdf.temario.length ? pdf.temario : f.temario, fuente: pdf.archivo });
   }
   const edit = puedeEditarCurso(c), dis = edit ? '' : 'disabled';
@@ -193,6 +239,8 @@ function editor(el, id) {
   el.innerHTML = `<div class="page-title"><div><p><a href="#fichas">← Fichas técnicas</a>${cola.length > 1 ? ` · ${cola.indexOf(id) + 1} de ${cola.length} PDF leídos` : ''}</p><h2>${esc(c.nombre)}</h2><p class="lead"><span class="code" style="display:inline">${esc(c.codigo)}</span> · ${flujoBadge(c.flujo)} · <span id="estado-f">${prev ? 'guardada el ' + fDate(prev._upd || prev.fecha) : 'sin guardar'}</span></p></div>
     <div class="actions" style="margin:0">${edit ? '<button class="btn" id="save">Guardar ficha</button>' : ''}<button class="btn secondary" id="doc">Descargar Word</button>${sig ? `<a class="btn ghost" href="#fichas/${encodeURIComponent(sig)}" id="sig">Siguiente PDF →</a>` : ''}</div></div>
     ${pdf ? `<p class="msg ok">Datos tomados de <b>${esc(pdf.archivo)}</b>: ${fN(pdf.objetivos.length)} objetivos particulares y ${fN(pdf.temario.length)} temas${pdf.quitados ? ` (se omitieron ${pdf.quitados} cuestionarios o actividades)` : ''}. Revisa y guarda.${pdf.avisos.length ? '<br>' + pdf.avisos.map(esc).join('<br>') : ''}</p>` : ''}
+    ${prev?.porRevisar && !pdf ? `<p class="msg">Ficha creada automáticamente desde Coursebox el ${fDate(prev.fecha)}. Revísala y dale <b>Guardar ficha</b> para marcarla como revisada.</p>` : ''}
+    ${cambioCB && !pdf ? `<p class="msg warn">Este curso cambió en Coursebox el ${fDate(cambioCB)}, después de esta ficha. ${esAdmin() ? 'Usa <b>Llenar desde Coursebox</b> para traer lo nuevo, o' : 'Si'} dale <b>Guardar ficha</b> si sigue vigente.</p>` : ''}
     <div class="ficha-meter" id="meter"></div>
     <div class="ficha-wrap">
       <div class="stack-v">
@@ -272,6 +320,8 @@ function editor(el, id) {
   });
   if ($('#save')) $('#save').onclick = async () => {
     const o = leer(); if (!o.nombre) return toast('Falta el nombre.', true);
+    // guardar = revisada; y queda al día con la versión de Coursebox de la foto
+    delete o.porRevisar; const v = versionCB(c); if (v && (!o.cbVersion || v > o.cbVersion)) o.cbVersion = v;
     try {
       await store.save('gc_fichas', o); const i = S.fichas.findIndex(x => x.id === o.id); i >= 0 ? S.fichas[i] = o : S.fichas.push(o);
       sessionStorage.removeItem('gc-ficha-pdf-' + id); sucio = false;
@@ -417,7 +467,7 @@ export function fichaDeCoursebox(d, c, cbId) {
   if (d.objetivosTitulo && !/objetiv/i.test(d.objetivosTitulo)) avisos.push(`En Coursebox la sección de objetivos se llama “${d.objetivosTitulo}”: revisa que sean objetivos.`);
   const temario = filtrarTemario(d.temario || []);
   if (!(d.temario || []).length) avisos.push('Coursebox no entregó el temario por la API: súbelo desde el PDF o captúralo.');
-  return { archivo: 'Coursebox', codigo: sp.codigo || c.codigo, revision: sp.rev && sp.rev !== '0' ? sp.rev : 'Original', nombre: sp.nombre || d.nombre, descripcion, objetivo, objetivos, temario, quitados: (d.temario || []).length - temario.length, avisos, cbId };
+  return { archivo: 'Coursebox', codigo: sp.codigo || c.codigo, revision: sp.rev && sp.rev !== '0' ? sp.rev : 'Original', nombre: sp.nombre || d.nombre, descripcion, objetivo, objetivos, temario, quitados: (d.temario || []).length - temario.length, avisos, cbId, actualizado: d.actualizado || null };
 }
 
 // ---------- Word con el formato oficial ----------
