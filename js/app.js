@@ -5,12 +5,13 @@ import inicio from './m-inicio.js';
 import { cursos, aprobacion, vincularCoursebox } from './m-cursos.js';
 import fichas from './m-fichas.js';
 import personas from './m-personas.js';
+import grupos from './m-grupos.js';
 import altas from './m-altas.js';
 import correos from './m-correos.js';
 import config, { SECCIONES } from './m-config.js';
 import paginaAyuda from './guias.js';
 
-const VISTAS = { inicio, cursos, aprobacion, fichas, personas, altas, correos, config, horas: renderHoras, ayuda: el => paginaAyuda(el, esAdmin()) };
+const VISTAS = { inicio, cursos, aprobacion, fichas, personas, grupos, altas, correos, config, horas: renderHoras, ayuda: el => paginaAyuda(el, esAdmin()) };
 let sb = null, tab = 'inicio', gateMode = 'login';
 
 // ---------- Horas: la app de Horas va en un iframe y se maneja desde el menú del portal ----------
@@ -42,14 +43,15 @@ const ICO = {
   aprobacion: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>',
   fichas: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   personas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+  grupos: '<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19a5.5 5.5 0 0 1 11 0M10.5 19a5.5 5.5 0 0 1 11 0"/>',
   altas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 7v6M16 10h6"/>',
   correos: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
   horas: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
   config: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   ayuda: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17.2v.1"/>',
 };
-const GRUPOS = [['', ['inicio']], ['Catálogo', ['cursos', 'aprobacion', 'fichas']], ['Participantes', ['personas', 'altas']], ['Comunicación', ['correos']], ['Seguimiento', ['horas']]];
-const NOMBRE = { fichas: 'Fichas técnicas', altas: 'Altas en Coursebox', horas: 'Horas de capacitación', ayuda: 'Ayuda' };
+const GRUPOS = [['', ['inicio']], ['Catálogo', ['cursos', 'aprobacion', 'fichas']], ['Participantes', ['personas', 'grupos', 'altas']], ['Comunicación', ['correos']], ['Seguimiento', ['horas']]];
+const NOMBRE = { grupos: 'Grupos', fichas: 'Fichas técnicas', altas: 'Altas en Coursebox', horas: 'Horas de capacitación', ayuda: 'Ayuda' };
 const nom = id => NOMBRE[id] || (MODULOS.find(m => m[0] === id) || [])[1];
 function pendientesAprob() { // cursos esperando una acción en el flujo
   return S.cursos.filter(c => c.flujo === 'En revisión' || c.flujo === 'Aprobado').length;

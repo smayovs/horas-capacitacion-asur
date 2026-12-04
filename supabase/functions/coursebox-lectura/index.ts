@@ -1,14 +1,18 @@
 // Edge Function de solo lectura para la API de Coursebox.
 // - Solo la puede llamar un usuario con sesión iniciada y perfil "admin" del portal.
-// - Solo hace GET a rutas que empiezan con /api/ (nunca PUT/DELETE ni POST de datos): no puede cambiar nada en Coursebox.
+// - La ruta libre solo hace GET bajo /api/. Lo único que cambia en Coursebox son las acciones de abajo, siempre con vista previa.
 //   Los POST son /auth/login (token de acceso), la acción "cuenta" (prueba de edición de la cuenta propia de la
 //   integración) y las acciones "usuario" / "usuarios" (en lote): cambian SOLO "Empresa o Dependencia" y "Puesto"
 //   de usuarios buscados por correo. "usuarios" con paso "previa" solo lee.
 // - Las credenciales viven en secrets; nunca se devuelven ni se registran. El token solo vive en memoria.
 // - Para el Administrador no guarda nada en la base de datos; la ruta libre devuelve una muestra recortada con correos enmascarados.
 // - Acciones: "catalogo" (todos los cursos, compacto) y "curso" (descripción, objetivos y temario de un curso para la ficha).
+// - Canales (los grupos de Coursebox): "canales" lee los canales con nombre y sus miembros; "canal" agrega o quita personas
+//   de UN canal con nombre (nunca canales personales ni de curso). paso "previa" solo lee; "enviar" usa addFollower/removeFollower.
+//   Después de leer o cambiar, guarda la lista de canales en gc_cb_foto para que el portal la vea al día.
 // - Consulta diaria: pg_cron la llama con el encabezado x-cron-clave (= secret CB_CRON_CLAVE). Lee el catálogo y guarda
-//   la foto en gc_cb_foto (solo nombres de cursos, estado, horas y número de inscritos; ningún dato personal).
+//   la foto en gc_cb_foto: catálogo (nombres de cursos, estado, horas, inscritos) y canales con sus miembros
+//   (id, nombre y correo). gc_cb_foto solo la puede leer el Administrador.
 //   No cambia nada en Coursebox ni en el catálogo del portal: el Administrador revisa las diferencias y decide.
 //
 // Secrets (Supabase → Edge Functions → Secrets):
@@ -95,11 +99,15 @@ async function obtenerToken(base: string, email: string, password: string, renov
   return { token, status: r.status, campos, respuesta: r.ok ? undefined : recortar(cuerpo) };
 }
 
+// si Coursebox responde 429 (demasiadas solicitudes), espera y reintenta hasta dos veces
 async function getCoursebox(base: string, ruta: string, token: string) {
-  const r = await fetch(new URL(ruta, base), {
-    method: 'GET', headers: { Accept: 'application/json', 'X-Access-Token': token }, signal: AbortSignal.timeout(15000),
-  });
-  return { status: r.status, cuerpo: await leer(r) };
+  for (let i = 0; ; i++) {
+    const r = await fetch(new URL(ruta, base), {
+      method: 'GET', headers: { Accept: 'application/json', 'X-Access-Token': token }, signal: AbortSignal.timeout(15000),
+    });
+    if (r.status === 429 && i < 2) { await r.body?.cancel(); await new Promise(ok => setTimeout(ok, 4000 * (i + 1))); continue; }
+    return { status: r.status, cuerpo: await leer(r) };
+  }
 }
 
 // ---------- catálogo compacto (sin datos personales) ----------
@@ -257,6 +265,38 @@ async function buscarUsuario(base: string, token: string, cursos: any[], correo:
   }
   return null;
 }
+// índice correo → usuario de Coursebox. search_people (lo usa la pestaña Personas de Coursebox) trae a todos los usuarios,
+// también a los que no están inscritos en ningún curso; si falla, se buscan entre los inscritos de los cursos.
+// deno-lint-ignore no-explicit-any
+async function indiceUsuarios(base: string, email: string, password: string): Promise<Map<string, any>> {
+  // deno-lint-ignore no-explicit-any
+  const idx = new Map<string, any>();
+  // deno-lint-ignore no-explicit-any
+  const poner = (u: any) => {
+    const e = String(u?.email || '').toLowerCase(); if (!e || !u?.id || idx.has(e)) return;
+    let cf = u.customFields; if (typeof cf === 'string') { try { cf = JSON.parse(cf); } catch { cf = []; } }
+    idx.set(e, { ...u, customFields: Array.isArray(cf) ? cf : [] });
+  };
+  const LARGO = 500;
+  for (let start = 0; start < 20000; start += LARGO) {
+    const r = await getCoursebox(base, '/api/WineUsers/search_people?params=' + encodeURIComponent(JSON.stringify({ all: true, orderBy: 'createdAt', order: 'ASC', start, length: LARGO })), tokenEnMemoria!);
+    // deno-lint-ignore no-explicit-any
+    const l: any[] = r.status < 400 && Array.isArray((r.cuerpo as any)?.users) ? (r.cuerpo as any).users : [];
+    const antes = idx.size; l.forEach(poner);
+    if (l.length < LARGO || idx.size === antes) break;
+  }
+  if (idx.size) return idx;
+  const cat = await catalogoDatos(base, email, password);
+  // deno-lint-ignore no-explicit-any
+  for (const c of (cat as any).cursos || []) {
+    const r = await getCoursebox(base, `/api/Courses/${c.id}/allLearners`, tokenEnMemoria!);
+    // deno-lint-ignore no-explicit-any
+    const l: any[] = Array.isArray(r.cuerpo) ? r.cuerpo : (r.cuerpo as any)?.learners || (r.cuerpo as any)?.data || [];
+    l.forEach(poner);
+  }
+  return idx;
+}
+
 // deno-lint-ignore no-explicit-any
 const soloCampos = (cf: any) => (Array.isArray(cf) ? cf : []).map((f: any) => ({ fieldName: f?.fieldName, fieldValue: f?.fieldValue }));
 
@@ -312,17 +352,7 @@ async function usuariosLote(req: Request, base: string, email: string, password:
   try {
     const t = await obtenerToken(base, email, password, true);
     if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
-    const cat = await catalogoDatos(base, email, password);
-    // índice correo → usuario, con los inscritos de todos los cursos (Coursebox no deja leer usuarios directo)
-    // deno-lint-ignore no-explicit-any
-    const idx = new Map<string, any>();
-    // deno-lint-ignore no-explicit-any
-    for (const c of (cat as any).cursos || []) {
-      const r = await getCoursebox(base, `/api/Courses/${c.id}/allLearners`, tokenEnMemoria!);
-      // deno-lint-ignore no-explicit-any
-      const l: any[] = Array.isArray(r.cuerpo) ? r.cuerpo : (r.cuerpo as any)?.learners || (r.cuerpo as any)?.data || [];
-      for (const u of l) { const e = String(u?.email || '').toLowerCase(); if (e && u?.id && !idx.has(e)) idx.set(e, u); }
-    }
+    const idx = await indiceUsuarios(base, email, password);
     // deno-lint-ignore no-explicit-any
     const valor = (u: any, k: string) => (Array.isArray(u?.customFields) ? u.customFields : []).find((f: any) => f?.fieldId === CAMPOS_CB[k].fieldId)?.fieldValue ?? '';
     // deno-lint-ignore no-explicit-any
@@ -354,6 +384,94 @@ async function usuariosLote(req: Request, base: string, email: string, password:
   }
 }
 
+// ---------- canales (grupos de Coursebox) ----------
+// Solo canales con nombre: no los personales ("… 's posts"), ni los de curso o actividad.
+// deno-lint-ignore no-explicit-any
+const esGrupo = (c: any) => c && !c.isMain && !c.courseId && !c.activityId && String(c.name || '').trim() && c.name !== 'Activity Posts';
+// soloId: lee los miembros únicamente de ese canal (para cambiar uno sin pedir los 20 a Coursebox)
+async function canalesDatos(base: string, email?: string, password?: string, clave?: string, soloId?: string) {
+  let token = clave ?? '';
+  if (email && password) { const t = await obtenerToken(base, email, password); if (!t.token) return { ok: false, error: 'Coursebox no aceptó el correo o la contraseña' }; token = t.token; }
+  const ruta = '/api/Channels/find_channels?pageOptions=' + encodeURIComponent(JSON.stringify({ isAdmin: true, all: true }));
+  let r = await getCoursebox(base, ruta, token);
+  if (r.status === 401 && email && password) { const t = await obtenerToken(base, email, password, true); if (t.token) { token = t.token; r = await getCoursebox(base, ruta, token); } }
+  // deno-lint-ignore no-explicit-any
+  const lista: any[] = r.status < 400 && Array.isArray((r.cuerpo as any)?.channels) ? (r.cuerpo as any).channels : [];
+  if (r.status >= 400) return { ok: false, error: `Coursebox respondió ${r.status} al pedir los canales` };
+  const canales = [];
+  for (const c of lista.filter(esGrupo).filter(c => !soloId || c.id === soloId)) {
+    const f = await getCoursebox(base, `/api/Channels/${encodeURIComponent(c.id)}/followers`, token);
+    // deno-lint-ignore no-explicit-any
+    const ms: any[] = f.status < 400 && Array.isArray(f.cuerpo) ? f.cuerpo : [];
+    canales.push({
+      id: c.id, nombre: String(c.name).trim(), descripcion: String(c.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300),
+      publico: !!c.isPublic, acceso: c.joinStatus ?? null, creado: c.createdAt ?? null, total: typeof c.followersCount === 'number' ? c.followersCount : ms.length,
+      miembrosOk: f.status < 400,
+      miembros: ms.filter(m => m?.id).map(m => ({ id: m.id, email: String(m.email || '').toLowerCase(), nombre: String(m.fullName || '').trim() })),
+    });
+  }
+  canales.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  return { ok: true, canales, consultado: new Date().toISOString() };
+}
+// guarda los canales dentro de la foto diaria (sin tocar el catálogo); con soloUno, reemplaza solo ese canal
+// deno-lint-ignore no-explicit-any
+async function guardarCanales(d: any, soloUno = false) {
+  const url = Deno.env.get('SUPABASE_URL'), llave = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !llave || !d?.ok) return;
+  const admin = createClient(url, llave, { auth: { persistSession: false } });
+  const { data } = await admin.from('gc_cb_foto').select('datos').eq('id', 1).maybeSingle();
+  const prev = data?.datos || {};
+  // deno-lint-ignore no-explicit-any
+  const canales = soloUno ? [...(prev.canales || []).filter((c: any) => !d.canales.some((n: any) => n.id === c.id)), ...d.canales].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')) : d.canales;
+  const datos = soloUno ? { ...prev, canales } : { ...prev, canales, canalesConsultado: d.consultado, canalesError: null };
+  await admin.from('gc_cb_foto').upsert({ id: 1, datos });
+}
+async function canalesLeer(req: Request, base: string, email?: string, password?: string, clave?: string) {
+  try { const d = await canalesDatos(base, email, password, clave); if (d.ok) await guardarCanales(d); return json(req, d); }
+  catch (e) { return json(req, { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }, 502); }
+}
+// agrega o quita personas de UN canal. cuerpo: { paso: 'previa' | 'enviar', canal: id, agregar: [correos], quitar: [correos] }
+const MAX_CANAL = 200;
+async function canalCambiar(req: Request, base: string, email: string, password: string, b: Record<string, unknown>) {
+  const enviar = b.paso === 'enviar', canalId = String(b.canal || '');
+  const limpiar = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(x => String(x || '').trim().toLowerCase()).filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x) && x.length <= 120))];
+  const agregar = limpiar(b.agregar), quitar = limpiar(b.quitar).filter(x => !agregar.includes(x));
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(canalId)) return json(req, { error: 'Canal no válido' }, 400);
+  if (!agregar.length && !quitar.length) return json(req, { error: 'No hay correos válidos' }, 400);
+  if (agregar.length + quitar.length > MAX_CANAL) return json(req, { error: `Máximo ${MAX_CANAL} personas por llamada` }, 400);
+  try {
+    const d = await canalesDatos(base, email, password, undefined, canalId);
+    if (!d.ok) return json(req, d);
+    // deno-lint-ignore no-explicit-any
+    const canal = (d as any).canales.find((c: any) => c.id === canalId);
+    if (!canal) return json(req, { ok: false, error: 'Ese canal no existe en Coursebox o no es un grupo con nombre' });
+    // deno-lint-ignore no-explicit-any
+    const dentro = new Set(canal.miembros.map((m: any) => m.id));
+    const idx = await indiceUsuarios(base, email, password);
+    const out = [];
+    for (const [op, lista] of [['agregar', agregar], ['quitar', quitar]] as const) {
+      for (const correo of lista) {
+        const u = idx.get(correo);
+        if (!u) { out.push({ email: correo, op, encontrado: false }); continue; }
+        const cambia = op === 'agregar' ? !dentro.has(u.id) : dentro.has(u.id);
+        if (!enviar || !cambia) { out.push({ email: correo, op, encontrado: true, cambia, enviado: false }); continue; }
+        const r = await fetch(new URL(op === 'agregar' ? '/api/Channels/addFollower' : '/api/Channels/removeFollower', base), {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Access-Token': tokenEnMemoria! },
+          body: JSON.stringify({ channelId: canalId, userId: u.id }), signal: AbortSignal.timeout(15000) });
+        // deno-lint-ignore no-explicit-any
+        const cuerpo: any = await leer(r);
+        out.push({ email: correo, op, encontrado: true, cambia, enviado: r.ok, error: r.ok ? undefined : (cuerpo?.error?.message || `Coursebox respondió ${r.status}`) });
+      }
+    }
+    // al enviar, vuelve a leer los canales para que la foto quede igual que Coursebox
+    let actualizado;
+    if (enviar && out.some(x => x.enviado)) { const d2 = await canalesDatos(base, email, password, undefined, canalId); if (d2.ok) { await guardarCanales(d2, true); actualizado = (d2 as { canales: unknown[] }).canales[0]; } }
+    return json(req, { ok: true, canal: { id: canal.id, nombre: canal.nombre }, resultados: out, actualizado });
+  } catch (e) {
+    return json(req, { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }, 502);
+  }
+}
+
 // ---------- consulta diaria (pg_cron): guarda la foto del catálogo en gc_cb_foto ----------
 function mismaClave(a: string, b: string) { // comparación en tiempo constante
   const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
@@ -368,12 +486,20 @@ async function fotoDiaria(req: Request, base: string, email?: string, password?:
   let d: any;
   try { d = await catalogoDatos(base, email, password, clave); }
   catch (e) { d = { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }; }
+  // canales y sus miembros; si fallan, se conservan los de la foto anterior
+  // deno-lint-ignore no-explicit-any
+  let k: any;
+  try { k = await canalesDatos(base, email, password, clave); } catch (e) { k = { ok: false, error: (e as Error).message }; }
+  // deno-lint-ignore no-explicit-any
+  const prev: any = (await admin.from('gc_cb_foto').select('datos').eq('id', 1).maybeSingle()).data?.datos || {};
+  const canales = k.ok ? { canales: k.canales, canalesConsultado: k.consultado, canalesError: null }
+    : { canales: prev.canales, canalesConsultado: prev.canalesConsultado, canalesError: String(k.error || 'Error desconocido').slice(0, 300) };
   // si falla, se conserva la última foto buena y solo se anota el error
-  const fila = d.ok ? { id: 1, datos: { ...d, pruebas: undefined }, consultado: d.consultado, intento: ahora, error: null }
-    : { id: 1, intento: ahora, error: String(d.error || 'Error desconocido').slice(0, 300) };
+  const fila = d.ok ? { id: 1, datos: { ...d, pruebas: undefined, ...canales }, consultado: d.consultado, intento: ahora, error: null }
+    : { id: 1, datos: { ...prev, ...canales }, intento: ahora, error: String(d.error || 'Error desconocido').slice(0, 300) };
   const { error } = await admin.from('gc_cb_foto').upsert(fila);
   if (error) return json(req, { ok: false, error: 'No se pudo guardar la foto: ' + error.message }, 500);
-  return json(req, { ok: !!d.ok, total: d.total ?? null, error: d.ok ? undefined : fila.error });
+  return json(req, { ok: !!d.ok, total: d.total ?? null, canales: k.ok ? k.canales.length : null, error: d.ok ? undefined : fila.error, errorCanales: k.ok ? undefined : canales.canalesError });
 }
 
 // ---------- detalle de un curso para la ficha técnica (sin datos personales) ----------
@@ -466,7 +592,7 @@ Deno.serve(async (req) => {
   let attrs: unknown = null, cuerpoPeticion: Record<string, unknown> = {};
   try {
     const b = await req.json(); if (b && typeof b === 'object') cuerpoPeticion = b; if (typeof b?.ruta === 'string' && b.ruta) ruta = b.ruta;
-    if (['catalogo', 'curso', 'cuenta', 'usuario', 'usuarios'].includes(b?.accion)) accion = b.accion; if (typeof b?.id === 'string') idCurso = b.id;
+    if (['catalogo', 'curso', 'cuenta', 'usuario', 'usuarios', 'canales', 'canal'].includes(b?.accion)) accion = b.accion; if (typeof b?.id === 'string') idCurso = b.id;
     if (b?.paso === 'escribir') paso = 'escribir'; attrs = b?.attrs ?? null;
   } catch { /* sin cuerpo */ }
   if (accion === 'cuenta') {
@@ -480,6 +606,11 @@ Deno.serve(async (req) => {
   if (accion === 'usuarios') {
     if (!(email && password)) return json(req, { error: 'Esta acción necesita COURSEBOX_EMAIL y COURSEBOX_PASSWORD' }, 500);
     return await usuariosLote(req, base, email, password, cuerpoPeticion);
+  }
+  if (accion === 'canales') return await canalesLeer(req, base, email, password, clave);
+  if (accion === 'canal') {
+    if (!(email && password)) return json(req, { error: 'Esta acción necesita COURSEBOX_EMAIL y COURSEBOX_PASSWORD' }, 500);
+    return await canalCambiar(req, base, email, password, cuerpoPeticion);
   }
   if (!/^\/api\/[A-Za-z0-9_\-\/]+(\?.*)?$/.test(ruta) || ruta.includes('..')) return json(req, { error: 'Ruta no permitida: debe empezar con /api/' }, 400);
   if (accion === 'catalogo') return await catalogo(req, base, email, password, clave);

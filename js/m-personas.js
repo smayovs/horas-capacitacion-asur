@@ -1,6 +1,7 @@
 // Personas: quién está en Coursebox, de qué empresa y puesto, qué cursos tiene y cuáles le faltan
 import { $, $$, esc, fN, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, norm, col, xlsxDownload, hoy, dropHTML, dropZone, uid, isEmail } from './util.js';
-import { S, store, esAdmin, IX, estadoFila, EST, nombreCompleto, esASUR, puedeVer, puedeGrupos, gruposP, guardarGrupo, borrarGrupo, cbUsuarios, DEMO } from './datos.js';
+import { S, store, esAdmin, IX, estadoFila, EST, nombreCompleto, esASUR, puedeVer, puedeGrupos, gruposP, gruposTodos, canalesP, canalesCB, guardarGrupo, borrarGrupo, cbUsuarios, DEMO } from './datos.js';
+import { flujoCanal } from './m-grupos.js';
 import { rerender, duplicados, importarUsuarios } from './m-inicio.js';
 
 const F = { q: '', empresa: '', puesto: '', tipo: '', vista: '', grupo: '' };
@@ -14,27 +15,26 @@ function info(p) {
 }
 
 export default function personas(el) {
+  const mg = /[?&]g=([\w:-]+)/.exec(location.hash); if (mg) { F.grupo = decodeURIComponent(mg[1]); history.replaceState(null, '', '#personas'); }
   const dupIds = new Set(duplicados().flat().map(p => p.id));
   const empresas = [...new Set(S.personas.map(p => p.empresa).filter(Boolean))].sort(col.compare);
   const puestos = [...new Set(S.personas.map(p => p.puesto).filter(Boolean))].sort(col.compare);
   const nDup = duplicados().length;
   el.innerHTML = `<div class="page-title"><div><h2>Personas</h2><p class="lead">Usuarios de la plataforma con su empresa y puesto, sus cursos y los que les faltan según los puestos destinatarios de cada curso. Pulsa un nombre para ver el detalle.</p></div>
     <div class="actions" style="margin:0">${esAdmin() && !DEMO ? '<button class="btn" id="lote">Asignación de empresas o dependencias</button>' : ''}<button class="btn secondary" id="xls">Descargar Excel</button></div></div>
-    ${puedeGrupos() ? `<section class="grupos"><div class="card-h"><h3>Grupos</h3><span class="hint">Listas de personas para filtrar y enviar correos. Selecciona personas en la tabla y agrégalas a un grupo.</span><button class="btn secondary s" id="g-new">Nuevo grupo</button></div>
-      <div class="g-chips" id="gchips"></div></section>` : ''}
     ${!S.personas.some(p => p.empresa || p.puesto) && S.personas.length ? '<p class="msg warn">Coursebox exporta la empresa y el puesto vacíos, así que esas columnas no se muestran todavía. Se llenan con las altas que generes en el portal, editando a cada persona o con <b>Asignación de empresas o dependencias</b>, que además las envía a Coursebox. Con el puesto capturado, el portal sabe qué cursos le faltan.</p>' : ''}
     <div class="toolbar">
       <label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Nombre o correo" value="${esc(F.q)}"></label>
       ${empresas.length ? `<label class="fld"><span class="label">Empresa</span><select id="fe"><option value="">Todas</option>${opts(empresas, F.empresa)}<option value="-" ${F.empresa === '-' ? 'selected' : ''}>Sin empresa</option></select></label>` : ''}
       ${puestos.length ? `<label class="fld"><span class="label">Puesto</span><select id="fp"><option value="">Todos</option>${opts(puestos, F.puesto)}<option value="-" ${F.puesto === '-' ? 'selected' : ''}>Sin puesto</option></select></label>` : ''}
       <label class="fld"><span class="label">Correo</span><select id="ft">${opts([['', 'Todos'], ['asur', '@asur.com.mx'], ['ext', 'Otros dominios']], F.tipo)}</select></label>
-      ${puedeGrupos() ? `<label class="fld"><span class="label">Grupo</span><select id="fg"><option value="">Todos</option>${opts(gruposP().map(g => [g.id, g.nombre]), F.grupo)}</select></label>` : ''}
+      ${puedeGrupos() && gruposTodos().length ? `<label class="fld"><span class="label">Grupo</span><select id="fg"><option value="">Todos</option>${optsGrupos(F.grupo)}</select></label>` : ''}
       <label class="fld"><span class="label">Mostrar</span><select id="fv">${opts([['', 'Todas'], ['dup', `Con más de una cuenta (${nDup} personas, ${dupIds.size} cuentas)`], ...(puestos.length ? [['falt', 'Con cursos por inscribir']] : []), ['sin', 'Sin cursos']], F.vista)}</select></label>
     </div>
     <div class="panel-s"><div class="sel-bar"><p class="hint" id="cuenta"></p>${puedeGrupos() ? `<div class="bulk" id="selbar" hidden><b id="nsel"></b>
       <button class="btn secondary s" id="sel-all">Seleccionar las ${'<span id="nfil"></span>'} del filtro</button>
-      <label class="fld"><span class="vh">Grupo</span><select id="sel-g"><option value="">Agregar a grupo…</option>${opts(gruposP().map(g => [g.id, g.nombre]))}<option value="+">+ Nuevo grupo con la selección</option></select></label>
-      ${F.grupo ? '<button class="btn ghost s" id="sel-out">Quitar del grupo</button>' : ''}${esAdmin() && !DEMO ? '<button class="btn secondary s" id="sel-emp">Asignar empresa</button>' : ''}<button class="btn ghost s" id="sel-clr">Limpiar</button></div>` : ''}</div><div id="tabla"></div></div>`;
+      <label class="fld"><span class="vh">Grupo</span><select id="sel-g"><option value="">Agregar a grupo…</option>${optsGrupos('')}<option value="+">+ Nuevo grupo del portal con la selección</option></select></label>
+      ${F.grupo ? `<button class="btn ghost s" id="sel-out">${F.grupo.startsWith('cb:') ? 'Quitar del canal' : 'Quitar del grupo'}</button>` : ''}${esAdmin() && !DEMO ? '<button class="btn secondary s" id="sel-emp">Asignar empresa</button>' : ''}<button class="btn ghost s" id="sel-clr">Limpiar</button></div>` : ''}</div><div id="tabla"></div></div>`;
   let rows = [];
   const draw = () => {
     const q = norm(F.q);
@@ -42,7 +42,7 @@ export default function personas(el) {
       && (!F.puesto || (F.puesto === '-' ? !p.puesto : p.puesto === F.puesto)) && (!F.tipo || (F.tipo === 'asur') === esASUR(p)))
       .map(p => ({ p, ...info(p) }))
       .filter(x => !F.vista || (F.vista === 'dup' ? dupIds.has(x.p.id) : F.vista === 'falt' ? x.falt.length : !x.ins.length))
-      .filter(x => !F.grupo || (gruposP().find(g => g.id === F.grupo)?.miembros || []).includes(x.p.email));
+      .filter(x => !F.grupo || (gruposTodos().find(g => g.id === F.grupo)?.miembros || []).includes(x.p.email));
     $('#cuenta').textContent = `${fN(rows.length)} de ${fN(S.personas.length)} personas`;
     selbar();
     table($('#tabla'), rows, [
@@ -53,21 +53,21 @@ export default function personas(el) {
       { k: 'ins', l: 'Cursos', num: 1, v: x => x.ins.length, html: x => fN(x.ins.length) },
       { k: 'ter', l: 'Terminados', num: 1, v: x => x.ter, html: x => fN(x.ter) },
       ...(puestos.length ? [{ k: 'falt', l: 'Por inscribir', num: 1, v: x => x.falt.length, html: x => x.falt.length ? badge(fN(x.falt.length), 'warn') : '0' }] : []),
-      ...(puedeGrupos() && gruposP().length ? [{ k: 'g', l: 'Grupos', v: x => gruposDe(x.p).length, html: x => gruposDe(x.p).map(g => `<span class="tag">${esc(g.nombre)}</span>`).join(' ') }] : []),
+      ...(puedeGrupos() && gruposTodos().length ? [{ k: 'g', l: 'Grupos', v: x => gruposDe(x.p).length, html: x => gruposDe(x.p).map(g => `<span class="tag">${esc(g.nombre)}</span>`).join(' ') }] : []),
     ], { sort: 'n', onClick: e => { const b = e.target.closest('[data-id]'); if (b) abrirPersona(b.dataset.id); } });
   };
-  const chips = () => { const c = $('#gchips'); if (!c) return; c.innerHTML = gruposP().map(g => `<button class="g-chip" data-gf="${esc(g.id)}" aria-pressed="${F.grupo === g.id}"><b>${esc(g.nombre)}</b><span>${fN((g.miembros || []).length)}</span></button>`).join('') || '<p class="hint" style="margin:0">Aún no hay grupos. Crea uno, p. ej. “Supervisores de turno” o “Nuevo ingreso diciembre”.</p>'; };
   function selbar() {
     const b = $('#selbar'); if (!b) return; b.hidden = !SEL.size && !rows.length; $('#nsel').textContent = SEL.size ? `${fN(SEL.size)} seleccionadas` : '';
     $('#nfil').textContent = fN(rows.length); $('#sel-all').hidden = !rows.length || rows.every(x => SEL.has(x.p.id));
     $$('#sel-g, #sel-out, #sel-clr, #sel-emp', el).forEach(x => x.closest('label,button').hidden = !SEL.size);
   }
-  chips(); draw();
+  draw();
   el.addEventListener('change', async e => {
     const t = e.target;
     if (t.dataset.sel) { t.checked ? SEL.add(t.dataset.sel) : SEL.delete(t.dataset.sel); selbar(); }
     if (t.id === 'sel-g' && t.value) {
       const emails = [...SEL]; let g;
+      if (t.value.startsWith('cb:')) { const c = canalesCB().find(x => 'cb:' + x.id === t.value); t.value = ''; if (c) canalDesdeSeleccion(c, S.personas.filter(p => SEL.has(p.id)), 'agregar'); return; }
       if (t.value === '+') { const n = prompt('Nombre del grupo nuevo:'); if (!n?.trim()) { t.value = ''; return; } g = { id: 'grupo:' + uid(), nombre: n.trim(), miembros: [], creado: hoy(), por: S.me.email }; }
       else g = { ...gruposP().find(x => x.id === t.value) };
       const antes = (g.miembros || []).length; g.miembros = [...new Set([...(g.miembros || []), ...emails])];
@@ -76,14 +76,13 @@ export default function personas(el) {
   });
   el.addEventListener('click', async e => {
     const t = e.target;
-    const gf = t.closest('[data-gf]'); if (gf) { F.grupo = F.grupo === gf.dataset.gf ? '' : gf.dataset.gf; rerender(); return; }
-    if (t.closest('#g-new')) return abrirGrupo(null);
     if (t.closest('#sel-all')) { rows.forEach(x => SEL.add(x.p.id)); draw(); }
     if (t.closest('#sel-clr')) { SEL = new Set(); draw(); }
     if (t.closest('#sel-emp')) asignarEmpresa(S.personas.filter(p => SEL.has(p.id)));
+    if (t.closest('#sel-out') && F.grupo.startsWith('cb:')) { const c = canalesCB().find(x => 'cb:' + x.id === F.grupo); if (c) canalDesdeSeleccion(c, S.personas.filter(p => SEL.has(p.id)), 'quitar'); return; }
     if (t.closest('#sel-out')) { const g = { ...gruposP().find(x => x.id === F.grupo) }; g.miembros = (g.miembros || []).filter(m => !SEL.has(m)); try { await guardarGrupo(g); toast('Quitadas del grupo.'); SEL = new Set(); rerender(); } catch (x) { toast(x.message, true); } }
   });
-  if (F.grupo && puedeGrupos()) { const g = gruposP().find(x => x.id === F.grupo); if (g) { const h = document.createElement('div'); h.className = 'msg g-sel'; h.innerHTML = `Grupo <b>${esc(g.nombre)}</b>${g.descripcion ? ' · ' + esc(g.descripcion) : ''} · ${fN((g.miembros || []).length)} personas <span class="actions" style="margin:0;display:inline-flex"><button class="btn secondary s" data-ged="${esc(g.id)}">Editar grupo</button>${puedeVer('correos') ? `<button class="btn secondary s" data-gmail="${esc(g.id)}">Correo al grupo</button>` : ''}</span>`; $('.toolbar', el).before(h);
+  if (F.grupo && puedeGrupos()) { const g = gruposTodos().find(x => x.id === F.grupo); if (g) { const h = document.createElement('div'); h.className = 'msg g-sel'; h.innerHTML = `${g.cb ? 'Canal de Coursebox' : 'Grupo'} <b>${esc(g.nombre)}</b>${g.descripcion ? ' · ' + esc(g.descripcion) : ''} · ${fN((g.miembros || []).length)} personas <span class="actions" style="margin:0;display:inline-flex">${g.cb ? `<a class="btn secondary s" href="#grupos?c=${esc(g.cbId)}">Gestionar canal</a>` : `<button class="btn secondary s" data-ged="${esc(g.id)}">Editar grupo</button>`}${puedeVer('correos') ? `<button class="btn secondary s" data-gmail="${esc(g.id)}">Correo al grupo</button>` : ''}</span>`; $('.toolbar', el).before(h);
     h.onclick = ev => { if (ev.target.closest('[data-ged]')) abrirGrupo(g.id); if (ev.target.closest('[data-gmail]')) { sessionStorage.setItem('gc-correo-preset', JSON.stringify({ tipo: 'aviso', cursos: [], grupos: [g.id] })); location.hash = 'correos'; } }; } }
   const bind = (id, k) => $('#' + id)?.addEventListener('input', e => { F[k] = e.target.value; draw(); });
   bind('q', 'q'); bind('fe', 'empresa'); bind('fp', 'puesto'); bind('ft', 'tipo'); bind('fv', 'vista'); if ($('#fg')) $('#fg').addEventListener('input', e => { F.grupo = e.target.value; rerender(); });
@@ -268,10 +267,29 @@ async function previaCoursebox(lista, o, btn) {
   };
 }
 
-const gruposDe = p => puedeGrupos() ? gruposP().filter(g => (g.miembros || []).includes(p.email)) : [];
+const gruposDe = p => puedeGrupos() ? gruposTodos().filter(g => (g.miembros || []).includes(p.email)) : [];
+// opciones de grupo: canales de Coursebox (Administrador) y grupos del portal
+function optsGrupos(sel) {
+  const cb = esAdmin() ? canalesP() : [], pg = gruposP();
+  return (cb.length ? `<optgroup label="Canales de Coursebox">${opts(cb.map(g => [g.id, g.nombre]), sel)}</optgroup>` : '')
+    + (pg.length ? (cb.length ? `<optgroup label="Grupos del portal">${opts(pg.map(g => [g.id, g.nombre]), sel)}</optgroup>` : opts(pg.map(g => [g.id, g.nombre]), sel)) : '');
+}
+// agregar o quitar a las seleccionadas de un canal de Coursebox (con vista previa y confirmación)
+function canalDesdeSeleccion(c, lista, op) {
+  const ag = op === 'agregar';
+  openDrawer(`${ag ? 'Agregar a' : 'Quitar de'} “${c.nombre}”`, `${fN(lista.length)} ${lista.length === 1 ? 'persona seleccionada' : 'personas seleccionadas'} · canal de Coursebox`, `
+    <p class="hint">${ag ? 'Se agregan al canal en Coursebox.' : 'Se quitan del canal en Coursebox.'} Primero se consulta qué cambia; no se aplica nada hasta que confirmes.</p>
+    <div class="actions"><button type="button" class="btn" id="cs-rev">Revisar en Coursebox</button></div>
+    <div id="cs-res" role="status" aria-live="polite"></div>
+    <details class="box"><summary>Personas seleccionadas</summary><ul class="list-plain">${lista.map(p => `<li><span>${esc(nombreCompleto(p) || p.email)}<br><small class="muted">${esc(p.email)}</small></span></li>`).join('')}</ul></details>`, body => {
+    const b = $('#cs-rev', body), emails = lista.map(p => p.email);
+    b.onclick = () => flujoCanal(c, ag ? emails : [], ag ? [] : emails, $('#cs-res', body), b, () => { SEL = new Set(); });
+    b.click();
+  });
+}
 
 // crear o editar un grupo de personas
-function abrirGrupo(id) {
+export function abrirGrupo(id) {
   const g0 = id ? gruposP().find(x => x.id === id) : null, g = g0 ? { ...g0, miembros: [...(g0.miembros || [])] } : { id: 'grupo:' + uid(), nombre: '', descripcion: '', miembros: [], creado: hoy(), por: S.me.email };
   const nom = e => { const p = S.personas.find(x => x.email === e); return p ? nombreCompleto(p) || e : e; };
   openDrawer(g0 ? g0.nombre : 'Nuevo grupo', g0 ? `${fN(g.miembros.length)} personas · creado ${fDate(g.creado)}` : 'Una lista de personas para filtrar y para enviarles correos.', `

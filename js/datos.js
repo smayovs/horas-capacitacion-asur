@@ -30,6 +30,7 @@ export function puedeVer(mod, me = S.me) {
   if (!me) return false;
   if (me.rol === 'admin') return true;
   if (mod === 'config') return false; // Configuración (incluye usuarios) es solo del Administrador
+  if (mod === 'grupos') return me.rol === 'gerente' && puedeVer('personas', me); // grupos: Administrador y Gerente
   const extra = (me.modulos || {})[mod];
   if (extra === true || extra === false) return extra;
   return (permisos()[me.rol] || []).includes(mod);
@@ -258,3 +259,34 @@ export const puedeGrupos = () => ['admin', 'gerente'].includes(S.me?.rol);
 export const gruposP = () => S.correos.filter(c => String(c.id).startsWith('grupo:')).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
 export async function guardarGrupo(g) { await store.save('gc_correos', g); S.correos = [...S.correos.filter(x => x.id !== g.id), g]; }
 export async function borrarGrupo(id) { await store.del('gc_correos', id); S.correos = S.correos.filter(x => x.id !== id); }
+
+// ---------- canales de Coursebox (los grupos de la plataforma) ----------
+// Llegan en la foto diaria (gc_cb_foto, solo Administrador) y se refrescan al consultar o cambiar desde el portal.
+export const canalesCB = () => (S.fotoCB?.datos?.canales || []);
+export const canalesP = () => canalesCB().map(c => ({ id: 'cb:' + c.id, cbId: c.id, cb: true, nombre: c.nombre, descripcion: c.descripcion, miembros: c.miembros.map(m => m.email).filter(Boolean), total: c.total }));
+// todos los grupos que se pueden usar para filtrar y enviar correos: canales de Coursebox y grupos del portal
+export const gruposTodos = () => [...(esAdmin() ? canalesP() : []), ...gruposP()];
+function ponerCanales(canales, consultado) {
+  if (!Array.isArray(canales)) return;
+  S.fotoCB = { ...(S.fotoCB || {}), datos: { ...(S.fotoCB?.datos || {}), canales, canalesConsultado: consultado || new Date().toISOString(), canalesError: null } };
+}
+async function invocarCB(body, porDefecto) {
+  const { data, error } = await sb.functions.invoke('coursebox-lectura', { body });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch { /* sin cuerpo */ } throw new Error(m); }
+  if (!data?.ok) throw new Error(data?.error || porDefecto);
+  return data;
+}
+// lee los canales y sus miembros ahora mismo
+export async function cbCanales() {
+  const d = await invocarCB({ accion: 'canales' }, 'Coursebox no devolvió los canales.');
+  ponerCanales(d.canales, d.consultado); return d.canales;
+}
+// agrega o quita personas de un canal (máx. 200 por llamada): paso "previa" solo lee; "enviar" hace el cambio
+export async function cbCanal(paso, canal, agregar = [], quitar = []) {
+  const d = await invocarCB({ accion: 'canal', paso, canal, agregar, quitar }, 'Coursebox no respondió.');
+  if (d.actualizado) { // la función devuelve solo el canal que cambió
+    const o = S.fotoCB?.datos || {};
+    S.fotoCB = { ...(S.fotoCB || {}), datos: { ...o, canales: [...(o.canales || []).filter(c => c.id !== d.actualizado.id), d.actualizado].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')) } };
+  } else if (d.canales) ponerCanales(d.canales);
+  return d.resultados;
+}

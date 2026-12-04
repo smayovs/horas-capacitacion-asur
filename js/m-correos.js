@@ -1,6 +1,6 @@
 // Correos: arma correos con el diseño de difusión para copiarlos a Outlook o descargarlos como .eml (destinatarios en CCO)
 import { $, $$, esc, fN, fP, fDate, toast, opts, badge, norm, col, download, isEmail, hoy } from './util.js';
-import { S, store, esAdmin, enAlcance, IX, estadoFila, resumenCurso, nombreCompleto, ROLES, general, gruposP } from './datos.js';
+import { S, store, esAdmin, enAlcance, IX, estadoFila, resumenCurso, nombreCompleto, ROLES, general, gruposTodos } from './datos.js';
 import { destinatarios } from './m-cursos.js';
 
 // diseño (Configuración → Correos puede cambiar logos, colores y pie)
@@ -114,7 +114,7 @@ function destinos() {
   if (E.fuente === 'alta') { const lt = S.altas.find(a => a.id === E.lote); (lt?.filas || []).forEach(f => set.set(f.email, `${f.nombre} ${f.apellidos}`)); }
   if (E.fuente === 'empresa') S.personas.filter(p => E.empresas.includes(p.empresa) || E.empresas.includes('grupo:' + p.grupo)).forEach(addP);
   if (E.fuente === 'todas') S.personas.forEach(addP);
-  if (E.fuente === 'grupo') gruposP().filter(g => E.grupos.includes(g.id)).forEach(g => (g.miembros || []).forEach(e => { const p = S.personas.find(x => x.email === e); p ? addP(p) : set.set(e, e); }));
+  if (E.fuente === 'grupo') gruposTodos().filter(g => E.grupos.includes(g.id)).forEach(g => (g.miembros || []).forEach(e => { const p = S.personas.find(x => x.email === e); p ? addP(p) : set.set(e, e); }));
   if (E.faltan) E.faltan.forEach(e => set.set(e, (S.personas.find(p => p.email === e) && nombreCompleto(S.personas.find(p => p.email === e))) || e));
   E.extra.split(/[\s,;]+/).filter(isEmail).forEach(e => set.set(e.toLowerCase(), e));
   E.quitar.forEach(e => set.delete(e));
@@ -166,7 +166,7 @@ export default async function correos(el) {
         ${E.fuente === 'terminaron' ? `<label class="fld"><span class="label">Que terminaron desde</span><input type="date" id="desde" value="${E.desde}"></label>` : ''}
         ${E.fuente === 'vence' ? `<label class="fld"><span class="label">Vigencia del curso (meses)</span><input type="number" id="vig" min="1" value="${E.vigencia}"><span class="hint">Incluye a quienes terminaron hace más de ${E.vigencia - 1} meses (avisa un mes antes).</span></label>` : ''}
         ${E.fuente === 'alta' ? `<label class="fld"><span class="label">Lote de alta</span><select id="lote">${opts([['', 'Elige un lote'], ...[...S.altas].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).map(l => [l.id, `${l.titulo} · ${(l.filas || []).length} personas · ${fDate(l.fecha)}`])], E.lote)}</select></label>` : ''}
-        ${E.fuente === 'grupo' ? (gruposP().length ? `<div class="chk-grid">${gruposP().map(g => `<label class="check"><input type="checkbox" data-grp="${esc(g.id)}" ${E.grupos.includes(g.id) ? 'checked' : ''}><span>${esc(g.nombre)}<br><small class="muted">${fN((g.miembros || []).length)} personas</small></span></label>`).join('')}</div>` : '<p class="hint">Aún no hay grupos. Créalos en <a href="#personas">Personas</a> → Grupos.</p>') : ''}
+        ${E.fuente === 'grupo' ? (gruposTodos().length ? `<div class="chk-grid">${gruposTodos().map(g => `<label class="check"><input type="checkbox" data-grp="${esc(g.id)}" ${E.grupos.includes(g.id) ? 'checked' : ''}><span>${esc(g.nombre)}<br><small class="muted">${fN((g.miembros || []).length)} personas</small></span></label>`).join('')}</div>` : '<p class="hint">Aún no hay grupos. Créalos en <a href="#grupos">Grupos</a>.</p>') : ''}
         ${E.fuente === 'empresa' ? `<div class="chk-grid">${gruposEmp.length ? '<span class="grp">Grupos empresariales</span>' + gruposEmp.map(g => `<label class="check"><input type="checkbox" data-emp="grupo:${esc(g)}" ${E.empresas.includes('grupo:' + g) ? 'checked' : ''}>${esc(g)}</label>`).join('') : ''}<span class="grp">Empresas</span>${empresas.map(g => `<label class="check"><input type="checkbox" data-emp="${esc(g)}" ${E.empresas.includes(g) ? 'checked' : ''}>${esc(g)}</label>`).join('') || '<span class="hint">Ninguna persona tiene empresa capturada.</span>'}</div>` : ''}
         <label class="check"><input type="checkbox" id="soloasur" ${E.soloASUR ? 'checked' : ''}> Solo correos @asur.com.mx (omite cuentas personales duplicadas)</label>
         <label class="fld"><span class="label">Agregar correos</span><textarea id="extra" style="min-height:60px" placeholder="correo1@asur.com.mx; correo2@empresa.com">${esc(E.extra)}</textarea></label>

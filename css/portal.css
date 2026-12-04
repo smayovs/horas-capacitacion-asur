@@ -605,3 +605,7 @@ body:not(.locked) .side{display:flex}
 .guia-ojo{margin:8px 0 0;padding:10px 12px 10px 2em;background:var(--surface);border-radius:var(--r);font-size:.875rem;color:var(--ink-2);display:grid;gap:4px;max-width:72ch}
 .guia-sec{margin-top:16px}.guia-sec h2{margin-bottom:4px}
 .guia-res td,.guia-res th{vertical-align:top}
+
+/* Grupos: miembro marcado para quitar */
+.list-plain li.tachado>span{text-decoration:line-through;color:var(--muted)}
+.err-t{color:var(--bad-fg);font-weight:600}

@@ -58,6 +58,7 @@ export const GUIAS = [
 
 export const AUTO = { t: 'Lo que se actualiza solo', pasos: [
   'Cada mañana a las 6:00 el portal consulta el catálogo de Coursebox: estado, horas, inscritos y fecha del último cambio de cada curso.',
+  'En la misma consulta trae los canales de Coursebox (los grupos) con sus miembros: se ven en <a href="#grupos">Grupos</a>, en el filtro de Personas y como destinatarios en Correos.',
   'Con eso avisa en Inicio de diferencias con el catálogo, de cursos que cambiaron después de su ficha y pasa a “En Coursebox” los cursos planeados que ya se crearon allá.',
   'No trae el avance de las personas ni la lista de usuarios: esos siguen llegando con los archivos de arriba.',
 ] };
