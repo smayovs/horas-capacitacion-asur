@@ -571,3 +571,16 @@ body:not(.locked) .side{display:flex}
 .filtros-mas{display:contents}
 @media (max-width:760px){.filtros-mas{display:block;flex:1 1 100%}}
 .filtros-in{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+
+/* Campos más compactos con mouse; en pantallas táctiles se conservan 44 px y letra de 16 px (evita el zoom de iPhone) */
+@media (pointer:fine) and (min-width:768px){
+  :is(input:not([type]),input[type=text],input[type=search],input[type=number],input[type=password],input[type=date],input[type=email],input[type=url],input[type=tel],select):not(.inl){min-height:36px;padding:6px 10px;font-size:.9375rem;line-height:1.35}
+  select:not(.inl){padding-right:30px}
+  textarea{padding:7px 10px;min-height:76px}
+  .fld{gap:4px}
+  .fld .label{font-size:.8125rem}
+  .form-grid{gap:12px 14px}
+  .stepper button{width:34px;font-size:1rem}
+  .seg.big button{padding:7px 12px;font-size:.875rem}
+  .demo-bar select,.demo-bar input{min-height:30px;padding:3px 8px;font-size:.875rem}
+}
