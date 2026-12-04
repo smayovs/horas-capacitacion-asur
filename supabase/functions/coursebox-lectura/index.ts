@@ -1,7 +1,9 @@
 // Edge Function de solo lectura para la API de Coursebox.
 // - Solo la puede llamar un usuario con sesión iniciada y perfil "admin" del portal.
 // - Solo hace GET a rutas que empiezan con /api/ (nunca PUT/DELETE ni POST de datos): no puede cambiar nada en Coursebox.
-//   El único POST es /auth/login, para obtener el token de acceso.
+//   Los POST son /auth/login (token de acceso), la acción "cuenta" (prueba de edición de la cuenta propia de la
+//   integración) y las acciones "usuario" / "usuarios" (en lote): cambian SOLO "Empresa o Dependencia" y "Puesto"
+//   de usuarios buscados por correo. "usuarios" con paso "previa" solo lee.
 // - Las credenciales viven en secrets; nunca se devuelven ni se registran. El token solo vive en memoria.
 // - Para el Administrador no guarda nada en la base de datos; la ruta libre devuelve una muestra recortada con correos enmascarados.
 // - Acciones: "catalogo" (todos los cursos, compacto) y "curso" (descripción, objetivos y temario de un curso para la ficha).
@@ -70,7 +72,14 @@ function sacarToken(d: any): string | null {
   return c.find(x => typeof x === 'string' && x.length >= 16) ?? null;
 }
 
-let tokenEnMemoria: string | null = null;
+let tokenEnMemoria: string | null = null, usuarioEnMemoria: string | null = null, camposLogin: unknown = null;
+// id del usuario de la integración en la respuesta del login
+// deno-lint-ignore no-explicit-any
+function sacarUsuario(d: any): string | null {
+  if (!d || typeof d !== 'object') return null;
+  const c = [d.userId, d.token?.userId, d.data?.userId, d.data?.token?.userId, d.user?.id, d.data?.user?.id, d['token:userId']];
+  return c.find(x => typeof x === 'string' && x.length >= 8) ?? null;
+}
 
 async function obtenerToken(base: string, email: string, password: string, renovar = false) {
   if (tokenEnMemoria && !renovar) return { token: tokenEnMemoria };
@@ -80,7 +89,7 @@ async function obtenerToken(base: string, email: string, password: string, renov
   });
   const cuerpo = await leer(r);
   const token = r.ok ? sacarToken(cuerpo) : null;
-  tokenEnMemoria = token;
+  tokenEnMemoria = token; if (r.ok) { usuarioEnMemoria = sacarUsuario(cuerpo); camposLogin = cuerpo && typeof cuerpo === 'object' ? Object.keys(cuerpo) : typeof cuerpo; }
   // Si no se encuentra el token, devuelve solo los NOMBRES de los campos para ajustar sacarToken, sin valores.
   const campos = cuerpo && typeof cuerpo === 'object' ? Object.keys(cuerpo) : typeof cuerpo;
   return { token, status: r.status, campos, respuesta: r.ok ? undefined : recortar(cuerpo) };
@@ -188,6 +197,160 @@ async function catalogoDatos(base: string, email?: string, password?: string, cl
     }
     const cursos = [...vistos.values()].map(compacto).filter(c => c.id && !c.eliminado);
     return { ok: true, variante: JSON.stringify(filtro), paginacion, pruebas, total: cursos.length, cursos, consultado: new Date().toISOString() };
+  }
+}
+
+// ---------- prueba de edición: SOLO la cuenta de la integración ----------
+// paso "leer": perfil propio (campos personalizados incluidos) · paso "escribir": updateMainAttributes sobre la cuenta propia
+// El id del usuario nunca viene de la petición: sale del login de la integración.
+async function cuentaPropia(req: Request, base: string, email: string, password: string, paso: string, attrs: unknown) {
+  try {
+    const t = await obtenerToken(base, email, password, true);
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    let uid = usuarioEnMemoria;
+    if (!uid) { // respaldo: buscar la cuenta propia entre los inscritos de los cursos
+      const cat = await catalogoDatos(base, email, password);
+      // deno-lint-ignore no-explicit-any
+      for (const c of (cat as any).cursos || []) {
+        const r = await getCoursebox(base, `/api/Courses/${c.id}/allLearners`, t.token);
+        // deno-lint-ignore no-explicit-any
+        const l: any[] = Array.isArray(r.cuerpo) ? r.cuerpo : (r.cuerpo as any)?.learners || (r.cuerpo as any)?.data || [];
+        const yo = l.find(x => String(x?.email || '').toLowerCase() === email.toLowerCase()); if (yo?.id) { uid = yo.id; break; }
+      }
+    }
+    if (!uid) return json(req, { ok: false, error: 'No encontré el id de la cuenta de la integración', camposLogin });
+    const leerYo = async () => getCoursebox(base, '/api/WineUsers/' + encodeURIComponent(uid!), tokenEnMemoria!);
+    // deno-lint-ignore no-explicit-any
+    const resumen = (d: any) => d && typeof d === 'object' ? { campos: Object.keys(d), customFields: d.customFields ?? null, profile: d.profile ?? null, userInfo: d.userInfo ?? null, headline: d.headline ?? null } : d;
+    if (paso === 'escribir') {
+      if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) return json(req, { error: 'Faltan los atributos a cambiar' }, 400);
+      const r = await fetch(new URL('/api/WineUsers/updateMainAttributes?id=' + encodeURIComponent(uid), base), {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Access-Token': tokenEnMemoria! },
+        body: JSON.stringify(attrs), signal: AbortSignal.timeout(15000) });
+      const cuerpo = await leer(r), despues = await leerYo();
+      return json(req, { ok: r.ok, status: r.status, respuesta: recortar(cuerpo), despues: { status: despues.status, ...resumen(despues.cuerpo) } });
+    }
+    // leer: perfil propio y posibles definiciones de campos personalizados
+    const yo = await leerYo(), defs: Record<string, number> = {};
+    for (const ruta of ['/api/CustomFields', '/api/WineUsers/customFields', '/api/Organizations/customFields', '/api/Settings/customFields'])
+      defs[ruta] = (await getCoursebox(base, ruta, tokenEnMemoria!)).status;
+    return json(req, { ok: yo.status < 400, uid, status: yo.status, yo: resumen(yo.cuerpo), definiciones: defs, camposLogin });
+  } catch (e) {
+    return json(req, { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }, 502);
+  }
+}
+
+// ---------- empresa y puesto de un usuario (campos personalizados de Coursebox) ----------
+// Solo esos dos campos; nada más del perfil. El usuario se busca por correo entre los inscritos de los cursos.
+const CAMPOS_CB: Record<string, { fieldId: string; fieldName: string }> = {
+  empresa: { fieldId: 'id_ZUWIG3QQ', fieldName: 'Empresa o Dependencia' },
+  puesto: { fieldId: 'id_DA3P2URG', fieldName: 'Puesto' },
+};
+// deno-lint-ignore no-explicit-any
+async function buscarUsuario(base: string, token: string, cursos: any[], correo: string) {
+  for (const c of cursos) {
+    const r = await getCoursebox(base, `/api/Courses/${c.id}/allLearners`, token);
+    // deno-lint-ignore no-explicit-any
+    const l: any[] = Array.isArray(r.cuerpo) ? r.cuerpo : (r.cuerpo as any)?.learners || (r.cuerpo as any)?.data || [];
+    const u = l.find(x => String(x?.email || '').toLowerCase() === correo);
+    if (u?.id) return { u, curso: c.id as string };
+  }
+  return null;
+}
+// deno-lint-ignore no-explicit-any
+const soloCampos = (cf: any) => (Array.isArray(cf) ? cf : []).map((f: any) => ({ fieldName: f?.fieldName, fieldValue: f?.fieldValue }));
+
+async function editarUsuario(req: Request, base: string, email: string, password: string, b: Record<string, unknown>) {
+  const correo = String(b.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) || correo.length > 120) return json(req, { error: 'Correo no válido' }, 400);
+  const nuevos: Record<string, string> = {};
+  for (const k of Object.keys(CAMPOS_CB)) if (typeof b[k] === 'string') nuevos[k] = String(b[k]).trim().slice(0, 120);
+  const soloLeer = b.paso === 'leer';
+  if (!soloLeer && !Object.keys(nuevos).length) return json(req, { error: 'Indica empresa o puesto' }, 400);
+  try {
+    const t = await obtenerToken(base, email, password, true);
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    const cat = await catalogoDatos(base, email, password);
+    // deno-lint-ignore no-explicit-any
+    const cursos = (cat as any).cursos || [];
+    const h = await buscarUsuario(base, tokenEnMemoria!, cursos, correo);
+    if (!h) return json(req, { ok: false, error: 'No encontré ese correo entre los inscritos de los cursos de Coursebox' });
+    const antes = soloCampos(h.u.customFields);
+    if (soloLeer) return json(req, { ok: true, antes });
+    // se conservan los demás campos personalizados y se cambian solo empresa y/o puesto
+    // deno-lint-ignore no-explicit-any
+    const actual: any[] = Array.isArray(h.u.customFields) ? h.u.customFields : [];
+    const lista = Object.values(CAMPOS_CB).map(d => ({ ...d, fieldValue: actual.find(f => f?.fieldId === d.fieldId)?.fieldValue ?? '' }));
+    for (const [k, v] of Object.entries(nuevos)) lista.find(f => f.fieldId === CAMPOS_CB[k].fieldId)!.fieldValue = v;
+    const otros = actual.filter(f => !Object.values(CAMPOS_CB).some(d => d.fieldId === f?.fieldId));
+    const r = await fetch(new URL('/api/WineUsers/updateMainAttributes?id=' + encodeURIComponent(h.u.id), base), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Access-Token': tokenEnMemoria! },
+      body: JSON.stringify({ attributes: { customFields: [...otros, ...lista] } }), signal: AbortSignal.timeout(15000) });
+    const cuerpo = await leer(r);
+    const h2 = await buscarUsuario(base, tokenEnMemoria!, cursos.filter((c: { id: string }) => c.id === h.curso), correo);
+    // deno-lint-ignore no-explicit-any
+    const err = r.ok ? undefined : ((cuerpo as any)?.error?.message || `Coursebox respondió ${r.status}`);
+    return json(req, { ok: r.ok, status: r.status, error: err, antes, despues: h2 ? soloCampos(h2.u.customFields) : null });
+  } catch (e) {
+    return json(req, { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }, 502);
+  }
+}
+
+// ---------- empresa y puesto en lote ----------
+// cuerpo: { paso: 'previa' | 'enviar', cambios: [{ email, empresa?, puesto? }] } (máx. 80 por llamada)
+// previa: valores actuales en Coursebox · enviar: cambia solo lo que viene y es distinto de lo actual
+const MAX_LOTE = 80;
+async function usuariosLote(req: Request, base: string, email: string, password: string, b: Record<string, unknown>) {
+  const enviar = b.paso === 'enviar';
+  const lista = Array.isArray(b.cambios) ? b.cambios.slice(0, MAX_LOTE) : [];
+  // deno-lint-ignore no-explicit-any
+  const cambios = lista.map((x: any) => ({ email: String(x?.email || '').trim().toLowerCase(),
+    empresa: typeof x?.empresa === 'string' ? x.empresa.trim().slice(0, 120) : undefined,
+    puesto: typeof x?.puesto === 'string' ? x.puesto.trim().slice(0, 120) : undefined }))
+    .filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email));
+  if (!cambios.length) return json(req, { error: 'No hay correos válidos' }, 400);
+  try {
+    const t = await obtenerToken(base, email, password, true);
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    const cat = await catalogoDatos(base, email, password);
+    // índice correo → usuario, con los inscritos de todos los cursos (Coursebox no deja leer usuarios directo)
+    // deno-lint-ignore no-explicit-any
+    const idx = new Map<string, any>();
+    // deno-lint-ignore no-explicit-any
+    for (const c of (cat as any).cursos || []) {
+      const r = await getCoursebox(base, `/api/Courses/${c.id}/allLearners`, tokenEnMemoria!);
+      // deno-lint-ignore no-explicit-any
+      const l: any[] = Array.isArray(r.cuerpo) ? r.cuerpo : (r.cuerpo as any)?.learners || (r.cuerpo as any)?.data || [];
+      for (const u of l) { const e = String(u?.email || '').toLowerCase(); if (e && u?.id && !idx.has(e)) idx.set(e, u); }
+    }
+    // deno-lint-ignore no-explicit-any
+    const valor = (u: any, k: string) => (Array.isArray(u?.customFields) ? u.customFields : []).find((f: any) => f?.fieldId === CAMPOS_CB[k].fieldId)?.fieldValue ?? '';
+    // deno-lint-ignore no-explicit-any
+    const viejos = (u: any) => (Array.isArray(u?.customFields) ? u.customFields : [])
+      .filter((f: any) => !Object.values(CAMPOS_CB).some(d => d.fieldId === f?.fieldId) && String(f?.fieldValue || '').trim())
+      .map((f: any) => ({ fieldName: f.fieldName, fieldValue: f.fieldValue }));
+    const out = [];
+    for (const x of cambios) {
+      const u = idx.get(x.email);
+      if (!u) { out.push({ email: x.email, encontrado: false }); continue; }
+      const antes = { empresa: valor(u, 'empresa'), puesto: valor(u, 'puesto') };
+      const nuevo = { empresa: x.empresa ?? antes.empresa, puesto: x.puesto ?? antes.puesto };
+      const cambia = nuevo.empresa !== antes.empresa || nuevo.puesto !== antes.puesto;
+      if (!enviar || !cambia) { out.push({ email: x.email, encontrado: true, antes, cambia, viejos: viejos(u), enviado: false }); continue; }
+      // deno-lint-ignore no-explicit-any
+      const actual: any[] = Array.isArray(u.customFields) ? u.customFields : [];
+      const otros = actual.filter(f => !Object.values(CAMPOS_CB).some(d => d.fieldId === f?.fieldId));
+      const campos = [...otros, { ...CAMPOS_CB.empresa, fieldValue: nuevo.empresa }, { ...CAMPOS_CB.puesto, fieldValue: nuevo.puesto }];
+      const r = await fetch(new URL('/api/WineUsers/updateMainAttributes?id=' + encodeURIComponent(u.id), base), {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Access-Token': tokenEnMemoria! },
+        body: JSON.stringify({ attributes: { customFields: campos } }), signal: AbortSignal.timeout(15000) });
+      // deno-lint-ignore no-explicit-any
+      const cuerpo: any = await leer(r);
+      out.push({ email: x.email, encontrado: true, antes, cambia, enviado: r.ok, error: r.ok ? undefined : (cuerpo?.error?.message || `Coursebox respondió ${r.status}`) });
+    }
+    return json(req, { ok: true, resultados: out });
+  } catch (e) {
+    return json(req, { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }, 502);
   }
 }
 
@@ -299,11 +462,25 @@ Deno.serve(async (req) => {
   if (!(email && password) && !clave) return json(req, { error: 'Faltan los secrets COURSEBOX_EMAIL y COURSEBOX_PASSWORD' }, 500);
 
   // 3) Ruta: solo GET bajo /api/ (por defecto, listar cursos). accion "catalogo" devuelve el catálogo compacto.
-  let ruta = '/api/Courses/findCourses?pageOptions=' + encodeURIComponent('{"my":true}'), accion = '', idCurso = '';
+  let ruta = '/api/Courses/findCourses?pageOptions=' + encodeURIComponent('{"my":true}'), accion = '', idCurso = '', paso = 'leer';
+  let attrs: unknown = null, cuerpoPeticion: Record<string, unknown> = {};
   try {
-    const b = await req.json(); if (typeof b?.ruta === 'string' && b.ruta) ruta = b.ruta;
-    if (b?.accion === 'catalogo' || b?.accion === 'curso') accion = b.accion; if (typeof b?.id === 'string') idCurso = b.id;
+    const b = await req.json(); if (b && typeof b === 'object') cuerpoPeticion = b; if (typeof b?.ruta === 'string' && b.ruta) ruta = b.ruta;
+    if (['catalogo', 'curso', 'cuenta', 'usuario', 'usuarios'].includes(b?.accion)) accion = b.accion; if (typeof b?.id === 'string') idCurso = b.id;
+    if (b?.paso === 'escribir') paso = 'escribir'; attrs = b?.attrs ?? null;
   } catch { /* sin cuerpo */ }
+  if (accion === 'cuenta') {
+    if (!(email && password)) return json(req, { error: 'La prueba necesita COURSEBOX_EMAIL y COURSEBOX_PASSWORD' }, 500);
+    return await cuentaPropia(req, base, email, password, paso, attrs);
+  }
+  if (accion === 'usuario') {
+    if (!(email && password)) return json(req, { error: 'Esta acción necesita COURSEBOX_EMAIL y COURSEBOX_PASSWORD' }, 500);
+    return await editarUsuario(req, base, email, password, cuerpoPeticion);
+  }
+  if (accion === 'usuarios') {
+    if (!(email && password)) return json(req, { error: 'Esta acción necesita COURSEBOX_EMAIL y COURSEBOX_PASSWORD' }, 500);
+    return await usuariosLote(req, base, email, password, cuerpoPeticion);
+  }
   if (!/^\/api\/[A-Za-z0-9_\-\/]+(\?.*)?$/.test(ruta) || ruta.includes('..')) return json(req, { error: 'Ruta no permitida: debe empezar con /api/' }, 400);
   if (accion === 'catalogo') return await catalogo(req, base, email, password, clave);
   if (accion === 'curso') return await detalleCurso(req, base, idCurso, email, password, clave);

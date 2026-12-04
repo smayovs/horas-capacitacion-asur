@@ -1,6 +1,6 @@
 // Personas: quién está en Coursebox, de qué empresa y puesto, qué cursos tiene y cuáles le faltan
 import { $, $$, esc, fN, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, norm, col, xlsxDownload, hoy, dropHTML, dropZone, uid, isEmail } from './util.js';
-import { S, store, esAdmin, IX, estadoFila, EST, nombreCompleto, esASUR, puedeVer, puedeGrupos, gruposP, guardarGrupo, borrarGrupo } from './datos.js';
+import { S, store, esAdmin, IX, estadoFila, EST, nombreCompleto, esASUR, puedeVer, puedeGrupos, gruposP, guardarGrupo, borrarGrupo, cbUsuarios, DEMO } from './datos.js';
 import { rerender, duplicados, importarUsuarios } from './m-inicio.js';
 
 const F = { q: '', empresa: '', puesto: '', tipo: '', vista: '', grupo: '' };
@@ -19,10 +19,10 @@ export default function personas(el) {
   const puestos = [...new Set(S.personas.map(p => p.puesto).filter(Boolean))].sort(col.compare);
   const nDup = duplicados().length;
   el.innerHTML = `<div class="page-title"><div><h2>Personas</h2><p class="lead">Usuarios de la plataforma con su empresa y puesto, sus cursos y los que les faltan según los puestos destinatarios de cada curso. Pulsa un nombre para ver el detalle.</p></div>
-    <div class="actions" style="margin:0"><button class="btn secondary" id="xls">Descargar Excel</button></div></div>
+    <div class="actions" style="margin:0">${esAdmin() && !DEMO ? '<button class="btn" id="lote">Empresa y puesto en lote</button>' : ''}<button class="btn secondary" id="xls">Descargar Excel</button></div></div>
     ${puedeGrupos() ? `<section class="grupos"><div class="card-h"><h3>Grupos</h3><span class="hint">Listas de personas para filtrar y enviar correos. Selecciona personas en la tabla y agrégalas a un grupo.</span><button class="btn secondary s" id="g-new">Nuevo grupo</button></div>
       <div class="g-chips" id="gchips"></div></section>` : ''}
-    ${!S.personas.some(p => p.empresa || p.puesto) && S.personas.length ? '<p class="msg warn">Coursebox exporta la empresa y el puesto vacíos, así que esas columnas no se muestran todavía. Se llenan con las altas que generes en el portal o editando a cada persona. Con el puesto capturado, el portal sabe qué cursos le faltan.</p>' : ''}
+    ${!S.personas.some(p => p.empresa || p.puesto) && S.personas.length ? '<p class="msg warn">Coursebox exporta la empresa y el puesto vacíos, así que esas columnas no se muestran todavía. Se llenan con las altas que generes en el portal, editando a cada persona o con <b>Empresa y puesto en lote</b>, que además las envía a Coursebox. Con el puesto capturado, el portal sabe qué cursos le faltan.</p>' : ''}
     <div class="toolbar">
       <label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Nombre o correo" value="${esc(F.q)}"></label>
       ${empresas.length ? `<label class="fld"><span class="label">Empresa</span><select id="fe"><option value="">Todas</option>${opts(empresas, F.empresa)}<option value="-" ${F.empresa === '-' ? 'selected' : ''}>Sin empresa</option></select></label>` : ''}
@@ -86,6 +86,7 @@ export default function personas(el) {
     h.onclick = ev => { if (ev.target.closest('[data-ged]')) abrirGrupo(g.id); if (ev.target.closest('[data-gmail]')) { sessionStorage.setItem('gc-correo-preset', JSON.stringify({ tipo: 'aviso', cursos: [], grupos: [g.id] })); location.hash = 'correos'; } }; } }
   const bind = (id, k) => $('#' + id)?.addEventListener('input', e => { F[k] = e.target.value; draw(); });
   bind('q', 'q'); bind('fe', 'empresa'); bind('fp', 'puesto'); bind('ft', 'tipo'); bind('fv', 'vista'); if ($('#fg')) $('#fg').addEventListener('input', e => { F.grupo = e.target.value; rerender(); });
+  if ($('#lote')) $('#lote').onclick = loteEmpresa;
   $('#xls').onclick = () => xlsxDownload('Personas_' + hoy() + '.xlsx', { Personas: [['Nombre(s)', 'Apellido(s)', 'Correo', 'Empresa', 'Puesto', 'Grupo empresarial', 'Área de la persona', 'No. TIA', 'Cursos', 'Terminados', 'Cursos por inscribir', 'Grupos del portal'],
     ...rows.map(x => [x.p.nombre, x.p.apellidos, x.p.email, x.p.empresa, x.p.puesto, x.p.grupo, x.p.area, x.p.tia, x.ins.length, x.ter, x.falt.map(c => c.codigo || c.nombre).join(', '), gruposDe(x.p).map(g => g.nombre).join(', ')])] });
 }
@@ -119,6 +120,100 @@ export function abrirPersona(id) {
         try { await store.save('gc_personas', n); Object.assign(p, n); toast('Guardado.'); closeDrawer(); rerender(); } catch (x) { toast('No se pudo guardar: ' + x.message, true); }
       });
     });
+}
+
+// ---------- empresa y puesto en lote: completar en el portal y enviar a Coursebox ----------
+const grupoDe = e => (S.config.empresas || []).find(x => norm(x.empresa) === norm(e))?.grupo;
+async function guardarPersonas(lista, que) {
+  if (!lista.length) return toast('No hay cambios que guardar.', true);
+  try {
+    await store.saveMany('gc_personas', lista);
+    lista.forEach(n => { const i = S.personas.findIndex(x => x.id === n.id); if (i >= 0) S.personas[i] = n; });
+    toast(`${fN(lista.length)} ${lista.length === 1 ? 'persona actualizada' : 'personas actualizadas'} en el portal${que ? ': ' + que : ''}.`);
+    rerender(); loteEmpresa();
+  } catch (x) { toast('No se pudo guardar: ' + x.message, true); }
+}
+// pegado de Excel: Correo, Empresa, Puesto (tabuladores); las celdas vacías no borran nada
+function leerPegado(txt) {
+  const filas = txt.split(/\r?\n/).map(l => l.split('\t').map(c => c.trim())).filter(f => f.some(Boolean));
+  const ok = [], fuera = [], malas = [];
+  for (const [correo = '', empresa = '', puesto = ''] of filas) {
+    const e = correo.toLowerCase();
+    if (!isEmail(e)) { if (!/correo|email/i.test(correo)) malas.push(correo); continue; } // el encabezado se ignora
+    const p = S.personas.find(x => x.email === e);
+    if (!p) { fuera.push(e); continue; }
+    if ((empresa && empresa !== p.empresa) || (puesto && puesto !== p.puesto)) ok.push({ p, empresa, puesto });
+  }
+  return { ok, fuera, malas, total: filas.length };
+}
+
+function loteEmpresa() {
+  const sinEmp = S.personas.filter(p => !p.empresa), asurSin = sinEmp.filter(esASUR), conDatos = S.personas.filter(p => p.empresa || p.puesto);
+  const empresas = [...new Set([...(S.config.empresas || []).map(x => x.empresa), ...S.personas.map(x => x.empresa).filter(Boolean)])].sort(col.compare);
+  openDrawer('Empresa y puesto en lote', `${fN(S.personas.length - sinEmp.length)} de ${fN(S.personas.length)} personas con empresa · ${fN(S.personas.filter(p => p.puesto).length)} con puesto`, `
+    <section class="sec"><h3>1. Completar en el portal</h3>
+      ${asurSin.length ? `<div class="pw-row"><label class="fld grow"><span class="label">Empresa para las ${fN(asurSin.length)} cuentas @asur.com.mx sin empresa</span><input id="l-asur" value="ASUR" list="dl-emp2"></label><button type="button" class="btn secondary s" id="l-asur-ok">Ponerla</button></div><datalist id="dl-emp2">${empresas.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : '<p class="hint">Todas las cuentas @asur.com.mx ya tienen empresa.</p>'}
+      <details class="box" ${asurSin.length ? '' : 'open'}><summary>Pegar desde Excel (correo, empresa, puesto)</summary>
+        <p class="hint">Copia en Excel tres columnas en este orden: <b>Correo</b>, <b>Empresa</b>, <b>Puesto</b>, y pégalas aquí. Las celdas vacías no borran lo que ya hay.</p>
+        <label class="fld"><span class="vh">Filas copiadas de Excel</span><textarea id="l-paste" style="min-height:110px" placeholder="correo@empresa.com&#9;Empresa&#9;Puesto"></textarea></label>
+        <div class="actions" style="margin-top:8px"><button type="button" class="btn secondary s" id="l-pp">Revisar</button></div><div id="l-pres" role="status"></div></details></section>
+    <section class="sec"><h3>2. Enviar a Coursebox</h3>
+      <p class="hint">${fN(conDatos.length)} ${conDatos.length === 1 ? 'persona tiene' : 'personas tienen'} empresa o puesto en el portal. Primero se consulta Coursebox para ver qué cambiaría; no se envía nada hasta que confirmes. Solo se cambian “Empresa o Dependencia” y “Puesto”, nunca otros datos del perfil.</p>
+      ${conDatos.length ? '<div class="actions"><button type="button" class="btn" id="l-prev">Ver qué cambia en Coursebox</button></div>' : ''}
+      <div id="l-res" role="status" aria-live="polite"></div></section>`, body => {
+    const a = $('#l-asur-ok', body); if (a) a.onclick = () => {
+      const v = $('#l-asur', body).value.trim(); if (!v) return toast('Escribe la empresa.', true);
+      guardarPersonas(asurSin.map(p => ({ ...p, empresa: v, grupo: grupoDe(v) || p.grupo })), 'empresa ' + v);
+    };
+    $('#l-pp', body).onclick = () => {
+      const r = leerPegado($('#l-paste', body).value), o = $('#l-pres', body);
+      o.innerHTML = `<p class="msg ${r.fuera.length || r.malas.length ? 'warn' : 'ok'}">${fN(r.ok.length)} ${r.ok.length === 1 ? 'persona cambia' : 'personas cambian'}${r.fuera.length ? ` · ${fN(r.fuera.length)} ${r.fuera.length === 1 ? 'correo no está' : 'correos no están'} en Personas` : ''}${r.malas.length ? ` · ${fN(r.malas.length)} ${r.malas.length === 1 ? 'fila' : 'filas'} sin correo válido` : ''}.</p>
+        ${r.ok.length ? `<ul class="list-plain">${r.ok.slice(0, 60).map(x => `<li><span>${esc(nombreCompleto(x.p) || x.p.email)}<br><small class="muted">${x.empresa ? `Empresa: ${esc(x.p.empresa || '—')} → <b>${esc(x.empresa)}</b>` : ''}${x.empresa && x.puesto ? ' · ' : ''}${x.puesto ? `Puesto: ${esc(x.p.puesto || '—')} → <b>${esc(x.puesto)}</b>` : ''}</small></span></li>`).join('')}</ul>${r.ok.length > 60 ? `<p class="hint">Y ${fN(r.ok.length - 60)} más.</p>` : ''}<div class="actions"><button type="button" class="btn s" id="l-pg">Guardar ${fN(r.ok.length)} en el portal</button></div>` : ''}
+        ${r.fuera.length ? `<details class="box"><summary>Correos que no están en Personas</summary><p class="hint">${r.fuera.map(esc).join(', ')}</p></details>` : ''}`;
+      const g = $('#l-pg', o); if (g) g.onclick = () => guardarPersonas(r.ok.map(x => ({ ...x.p, empresa: x.empresa || x.p.empresa, puesto: x.puesto || x.p.puesto, grupo: grupoDe(x.empresa) || x.p.grupo })), 'pegado de Excel');
+    };
+    const pv = $('#l-prev', body); if (pv) pv.onclick = () => previaCoursebox(conDatos, $('#l-res', body), pv);
+  });
+}
+
+// consulta Coursebox en lotes de 80 y muestra qué cambiaría; luego envía solo lo que cambia
+const LOTE = 80;
+async function enLotes(paso, lista, avance) {
+  const out = [];
+  for (let i = 0; i < lista.length; i += LOTE) {
+    avance(i, lista.length);
+    const parte = lista.slice(i, i + LOTE).map(p => ({ email: p.email, ...(p.empresa ? { empresa: p.empresa } : {}), ...(p.puesto ? { puesto: p.puesto } : {}) }));
+    out.push(...await cbUsuarios(paso, parte));
+  }
+  return out;
+}
+async function previaCoursebox(lista, o, btn) {
+  btn.disabled = true;
+  let res;
+  try { res = await enLotes('previa', lista, (i, n) => { o.innerHTML = `<p class="msg">Consultando Coursebox… ${fN(Math.min(i + LOTE, n))} de ${fN(n)} personas. Puede tardar un minuto.</p>`; }); }
+  catch (x) { o.innerHTML = `<p class="msg bad">${esc(x.message)}</p>`; btn.disabled = false; return; }
+  btn.disabled = false;
+  const por = new Map(lista.map(p => [p.email, p])), cambian = res.filter(r => r.cambia), iguales = res.filter(r => r.encontrado && !r.cambia), nof = res.filter(r => !r.encontrado);
+  const conViejos = cambian.filter(r => (r.viejos || []).length);
+  const fila = r => { const p = por.get(r.email), v = (a, b) => a === b ? esc(b || '—') : `${esc(a || '—')} → <b>${esc(b)}</b>`;
+    return `<li><span>${esc(nombreCompleto(p) || r.email)}<br><small class="muted">Empresa: ${v(r.antes.empresa, p.empresa || r.antes.empresa)} · Puesto: ${v(r.antes.puesto, p.puesto || r.antes.puesto)}${(r.viejos || []).length ? ` · <span class="warn-t">se borrará el campo anterior ${r.viejos.map(f => esc(f.fieldName + ': ' + f.fieldValue)).join(', ')}</span>` : ''}</small></span></li>`; };
+  o.innerHTML = `<p class="msg ${nof.length ? 'warn' : 'ok'}"><b>${fN(cambian.length)} ${cambian.length === 1 ? 'cambia' : 'cambian'}</b> · ${fN(iguales.length)} ya ${iguales.length === 1 ? 'está igual' : 'están iguales'}${nof.length ? ` · ${fN(nof.length)} no ${nof.length === 1 ? 'se encontró' : 'se encontraron'} en Coursebox` : ''}.</p>
+    ${conViejos.length ? `<p class="msg warn">${fN(conViejos.length)} ${conViejos.length === 1 ? 'persona tiene' : 'personas tienen'} datos en un campo que Coursebox ya no usa; al actualizar, Coursebox lo borra. Si ese dato sirve, cópialo antes a la empresa o al puesto en el portal.</p>` : ''}
+    ${cambian.length ? `<ul class="list-plain">${cambian.slice(0, 200).map(fila).join('')}</ul>${cambian.length > 200 ? `<p class="hint">Y ${fN(cambian.length - 200)} más.</p>` : ''}
+      <div class="actions"><button type="button" class="btn" id="l-env">Enviar ${fN(cambian.length)} ${cambian.length === 1 ? 'cambio' : 'cambios'} a Coursebox</button></div>` : ''}
+    ${nof.length ? `<details class="box"><summary>No encontrados en Coursebox (${fN(nof.length)})</summary><p class="hint">Coursebox no deja leer usuarios directamente: se buscan entre los inscritos de los cursos, así que no aparece quien no está inscrito en ninguno. ${nof.map(r => esc(r.email)).join(', ')}</p></details>` : ''}`;
+  const env = $('#l-env', o); if (env) env.onclick = async () => {
+    if (!confirm(`Se cambiarán empresa y/o puesto de ${fN(cambian.length)} ${cambian.length === 1 ? 'persona' : 'personas'} en Coursebox. Solo esos dos campos. ¿Continuar?`)) return;
+    env.disabled = true; const sel = cambian.map(r => por.get(r.email));
+    let fin;
+    try { fin = await enLotes('enviar', sel, (i, n) => { o.innerHTML = `<p class="msg">Enviando a Coursebox… ${fN(Math.min(i + LOTE, n))} de ${fN(n)} personas.</p>`; }); }
+    catch (x) { o.innerHTML = `<p class="msg bad">Se interrumpió el envío: ${esc(x.message)}. Vuelve a consultar para ver qué quedó pendiente.</p>`; return; }
+    const ok = fin.filter(r => r.enviado), mal = fin.filter(r => r.encontrado && r.cambia && !r.enviado);
+    o.innerHTML = `<p class="msg ${mal.length ? 'warn' : 'ok'}"><b>${fN(ok.length)} ${ok.length === 1 ? 'persona actualizada' : 'personas actualizadas'} en Coursebox.</b>${mal.length ? ` ${fN(mal.length)} no se pudieron actualizar.` : ''}</p>
+      ${mal.length ? `<ul class="list-plain">${mal.map(r => `<li><span>${esc(r.email)}<br><small class="muted">${esc(r.error || '')}</small></span></li>`).join('')}</ul>` : ''}
+      <p class="hint">Para confirmarlo, descarga la lista de usuarios en Coursebox (pestaña Usuarios, botón de descarga): las columnas Empresa o Dependencia y Puesto ya deben venir llenas.</p>`;
+    toast(`${fN(ok.length)} personas actualizadas en Coursebox.`, !!mal.length);
+  };
 }
 
 const gruposDe = p => puedeGrupos() ? gruposP().filter(g => (g.miembros || []).includes(p.email)) : [];

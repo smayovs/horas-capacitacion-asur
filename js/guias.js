@@ -18,7 +18,7 @@ export const GUIAS = [
     donde: '<a href="#config/fuentes">Configuración › Fuentes de datos</a> › Usuarios de Coursebox', cuando: 'Después de cada alta de personal y antes de enviar correos.',
     pasos: [
       `Entra a <b>${CB}</b> con tu cuenta de administrador.`,
-      'Abre la sección de <b>personas o usuarios</b> de la plataforma y elige <b>Exportar</b> en formato CSV.',
+      'Abre la pestaña <b>Usuarios</b> y haz clic en el botón de descarga (la flecha hacia abajo sobre una bandeja).',
       'Se descarga un archivo llamado <code>users_</code> con la fecha, por ejemplo <code>users_2026-12-02.csv</code>.',
       'Suéltalo tal cual en la tarjeta <b>Usuarios de Coursebox</b>.',
     ],
@@ -28,7 +28,7 @@ export const GUIAS = [
     donde: '<a href="#horas/actualizar">Horas › Actualizar</a>', cuando: 'Cada semana y antes de preparar un informe.',
     pasos: [
       `Entra a <b>${CB}</b> con tu cuenta de administrador.`,
-      'Abre los <b>reportes</b> de la plataforma y descarga el de <b>todos los cursos</b> (all courses) en CSV.',
+      'Abre la pestaña <b>Informes</b> y haz clic en el botón de descarga (la flecha hacia abajo sobre una bandeja).',
       'Se descarga un archivo llamado <code>all-courses_report_</code> con la fecha.',
       'En el portal ve a <b>Horas › Actualizar</b>, súbelo y publícalo.',
     ],
@@ -50,7 +50,7 @@ export const GUIAS = [
       'Cada empresa llena la plantilla <b>Plantilla_Alta_Capacitacion_ASUR.xlsx</b> (ver el Instructivo de Alta Inicial).',
       'Suelta una o varias plantillas en <b>Altas en Coursebox</b> y corrige lo que marque la columna Validación.',
       'Descarga el <b>CSV de importación</b>.',
-      `En <b>${CB}</b>, en la sección de personas o usuarios, elige <b>Importar</b> y sube ese CSV.`,
+      `En <b>${CB}</b>, abre la pestaña <b>Usuarios</b>, elige la opción de importar y sube ese CSV.`,
       'Al terminar, exporta la lista de usuarios y súbela en Fuentes de datos para que el portal tenga a las personas nuevas.',
     ],
     ojo: ['No abras el CSV en Excel antes de importarlo.'] },

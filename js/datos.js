@@ -145,6 +145,13 @@ export async function cbCatalogo() {
   if (!data?.ok) throw new Error(data?.error || 'Coursebox no devolvió el catálogo.');
   return data;
 }
+// empresa y puesto en Coursebox, en lote (máx. 80 por llamada): paso "previa" solo lee; "enviar" cambia solo esos dos campos
+export async function cbUsuarios(paso, cambios) {
+  const { data, error } = await sb.functions.invoke('coursebox-lectura', { body: { accion: 'usuarios', paso, cambios } });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch { /* sin cuerpo */ } throw new Error(m); }
+  if (!data?.ok) throw new Error(data?.error || 'Coursebox no respondió.');
+  return data.resultados;
+}
 // detalle de un curso de Coursebox (descripción, objetivos, temario) para la ficha técnica
 export async function cbCurso(id) {
   if (DEMO) return { ok: true, id, nombre: 'Curso de demostración', horas: 2, habilidades: ['Seguridad'],
