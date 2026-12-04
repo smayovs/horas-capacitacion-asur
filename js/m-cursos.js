@@ -2,6 +2,7 @@
 import { $, $$, esc, fN, fH, pl, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, areaNombre, areaDeCodigo, splitCodigo, xlsxDownload, norm, col, hoy, cargarExcelJS, download } from './util.js';
 import { S, store, esAdmin, enAlcance, puedeEditarCurso, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, estadoFila, EST, nombreCompleto, cbCatalogo, flujoNombre, planeado } from './datos.js';
 import { rerender } from './m-inicio.js';
+import { enCB, abrirInscribir, abrirBaja, editarEnCoursebox } from './m-inscripciones.js';
 
 export const FLUJO = ['Borrador', 'En revisión', 'Devuelto', 'Aprobado', 'Publicado'];
 const TONO = { 'Borrador': '', 'En revisión': 'warn', 'Devuelto': 'bad', 'Aprobado': 'info', 'Publicado': 'ok' };
@@ -171,6 +172,7 @@ export function abrirCurso(id, pane = 'datos') {
       <label class="fld"><span class="label">Notas</span><textarea id="c-notas" ${dis}>${esc(c.notas || '')}</textarea></label>
       ${edit ? `<div class="actions form-foot"><button class="btn" type="submit">${id ? 'Guardar cambios' : 'Registrar curso'}</button><span class="hint" id="c-sucio" aria-live="polite"></span></div>` : ''}
     </form>
+    ${id && esAdmin() && enCB(c0) ? `<div class="cb-ed"><div><b>En Coursebox</b><span class="hint">Nombre, descripción, duración y objetivos que ven los participantes.</span></div><button class="btn secondary s" type="button" id="c-cbed">Editar en Coursebox</button></div>` : ''}
     ${id && esAdmin() ? `<details class="box zona-del"><summary>Eliminar del catálogo</summary><p class="hint">Quita el curso del catálogo del portal. No cambia nada en Coursebox ni borra las horas ya registradas.</p><div class="actions"><button class="btn danger s" type="button" id="c-del">Eliminar del catálogo</button></div></details>` : ''}
     </div>
     ${id ? `
@@ -179,10 +181,11 @@ export function abrirCurso(id, pane = 'datos') {
       ${(c.historial || []).length ? `<ul class="hist">${[...c.historial].reverse().map(h => `<li><b>${esc(h.accion)}</b>${h.comentario ? ': ' + esc(h.comentario) : ''}<small>${fDate(h.fecha)} · ${esc(h.nombre || h.por)}</small></li>`).join('')}</ul>` : ''}
     </section>
     <div ${paneAttr('inscritos')}><section><h3 class="sr-only">Inscritos</h3>
+      ${esAdmin() && enCB(c0) ? `<div class="actions ins-acc" style="margin-top:0"><button type="button" class="btn secondary s" id="c-insc">Inscribir personas</button>${r.inscritos ? '<button type="button" class="btn ghost s" id="c-baja" disabled>Dar de baja</button><span class="hint" id="c-nsel"></span>' : ''}</div>` : ''}
       ${r.inscritos ? `<div id="t-ins"></div>` : '<p class="hint">Sin inscripciones en el reporte de Coursebox.</p>'}
     </section>
     ${dest.length ? `<section class="sec"><h3>Personas de los puestos destinatarios sin inscribir (${fN(faltan.length)} de ${fN(dest.length)})</h3>
-      ${faltan.length ? `<ul class="list-plain">${faltan.slice(0, 60).map(p => `<li><span>${esc(nombreCompleto(p))}<br><small class="muted">${esc(p.puesto)} · ${esc(p.email)}</small></span></li>`).join('')}</ul>${puedeVer('correos') ? '<div class="actions"><button class="btn secondary s" data-correo="invitacion">Correo de invitación a los que faltan</button></div>' : ''}` : '<p class="hint">Todas están inscritas.</p>'}</section>` : ''}</div>` : ''}`,
+      ${faltan.length ? `<ul class="list-plain">${faltan.slice(0, 60).map(p => `<li><span>${esc(nombreCompleto(p))}<br><small class="muted">${esc(p.puesto)} · ${esc(p.email)}</small></span></li>`).join('')}</ul><div class="actions">${esAdmin() && enCB(c0) ? '<button class="btn s" type="button" id="c-falt">Inscribir a los que faltan</button>' : ''}${puedeVer('correos') ? '<button class="btn secondary s" data-correo="invitacion">Correo de invitación a los que faltan</button>' : ''}</div>` : '<p class="hint">Todas están inscritas.</p>'}</section>` : ''}</div>` : ''}`,
     body => {
       const marcar = () => { if (sucio) return; sucio = true; const s = $('#c-sucio', body); if (s) s.textContent = 'Cambios sin guardar'; };
       const fc = $('#fc', body); fc.addEventListener('input', marcar); fc.addEventListener('change', marcar);
@@ -220,12 +223,20 @@ export function abrirCurso(id, pane = 'datos') {
         $$('[data-setest]', body).forEach(b => b.setAttribute('aria-checked', b === se)); estNuevo = se.dataset.setest; if (!id) c.estado = estNuevo; marcar();
       });
       // inscritos: una línea por persona, filtrable por estado
+      const selB = new Set(), puedeB = esAdmin() && enCB(c0);
+      const nsel = () => { const b = $('#c-baja', body); if (!b) return; b.disabled = !selB.size; b.textContent = selB.size ? `Dar de baja (${fN(selB.size)})` : 'Dar de baja'; $('#c-nsel', body).textContent = selB.size ? '' : 'Marca a las personas en la lista.'; };
       if (r.inscritos) { let fe = '';
         const ORD = { S: 0, P: 1, T: 2 }, lista = [...r.filas].sort((a, b) => ORD[estadoFila(a)] - ORD[estadoFila(b)] || a.p - b.p || col.compare(a.n, b.n));
         const pinta = () => { const l = lista.filter(f => !fe || estadoFila(f) === fe);
           $('#t-ins', body).innerHTML = `<div class="seg" role="group" aria-label="Filtrar inscritos por estado">${[['', 'Todos', r.inscritos], ['S', 'Sin iniciar', r.sin], ['P', 'En progreso', r.progreso], ['T', 'Terminado', r.terminados]].map(([k, t, n]) => `<button type="button" data-fe="${k}" aria-pressed="${fe === k}">${t} <b>${fN(n)}</b></button>`).join('')}</div>
-            <ul class="ins-list">${l.slice(0, 400).map(f => { const e = estadoFila(f); return `<li><span class="in-n">${esc(f.n.replace(/\s+-\s+ASUR$/i, ''))}<small>${esc(f.e)}</small></span><span class="in-e">${badge(EST[e], { T: 'ok', P: 'warn', S: '' }[e])}</span><span class="in-p">${fP(f.p)}</span><span class="in-f">${f.fin ? fDate(f.fin) : ''}</span></li>`; }).join('')}</ul>${l.length > 400 ? `<p class="hint">Se muestran 400 de ${fN(l.length)}.</p>` : ''}`; };
-        pinta(); $('#t-ins', body).addEventListener('click', e => { const b = e.target.closest('[data-fe]'); if (b) { fe = b.dataset.fe; pinta(); } }); }
+            <ul class="ins-list${puedeB ? ' con-sel' : ''}">${l.slice(0, 400).map(f => { const e = estadoFila(f), em = (f.e || '').toLowerCase(); return `<li>${puedeB ? `<span>${em ? `<input type="checkbox" data-bsel="${esc(em)}" ${selB.has(em) ? 'checked' : ''} aria-label="Seleccionar ${esc(f.n)}">` : ''}</span>` : ''}<span class="in-n">${esc(f.n.replace(/\s+-\s+ASUR$/i, ''))}<small>${esc(f.e)}</small></span><span class="in-e">${badge(EST[e], { T: 'ok', P: 'warn', S: '' }[e])}</span><span class="in-p">${fP(f.p)}</span><span class="in-f">${f.fin ? fDate(f.fin) : ''}</span></li>`; }).join('')}</ul>${l.length > 400 ? `<p class="hint">Se muestran 400 de ${fN(l.length)}.</p>` : ''}`; };
+        pinta(); nsel(); $('#t-ins', body).addEventListener('click', e => { const b = e.target.closest('[data-fe]'); if (b) { fe = b.dataset.fe; pinta(); } });
+        $('#t-ins', body).addEventListener('change', e => { const x = e.target.closest('[data-bsel]'); if (x) { x.checked ? selB.add(x.dataset.bsel) : selB.delete(x.dataset.bsel); nsel(); } }); }
+      const cv = S.cursos.find(x => x.id === c.id) || c0;
+      const bI = $('#c-insc', body); if (bI) bI.onclick = () => abrirInscribir(cv);
+      const bF = $('#c-falt', body); if (bF) bF.onclick = () => abrirInscribir(cv, faltan.map(p => p.email));
+      const bB = $('#c-baja', body); if (bB) bB.onclick = () => abrirBaja(cv, [...selB]);
+      const bE = $('#c-cbed', body); if (bE) bE.onclick = () => { if (sucio && !confirm('Hay cambios sin guardar en Datos. ¿Continuar sin guardarlos?')) return; sucio = false; editarEnCoursebox(cv); };
       $('#fc', body).addEventListener('submit', async e => {
         e.preventDefault();
         const cod = $('#c-cod', body).value.trim().toUpperCase(), nom = $('#c-nom', body).value.trim();
@@ -452,7 +463,7 @@ export async function vincularCoursebox() {
   for (const { c, x } of cruzar(S.fotoCB.datos).pares) {
     if (c.cbId) continue;
     const n = { ...c, cbId: x.id };
-    if (planeado(c)) n.historial = [...(c.historial || []), { fecha: ahora, por: 'Consulta diaria', nombre: 'Coursebox', accion: 'Pasó de planeado a En Coursebox: ya existe en Coursebox' }];
+    if (planeado(c)) n.historial = [...(c.historial || []), { fecha: ahora, por: 'Consulta diaria', nombre: 'Coursebox', accion: `Pasó de planeado a En Coursebox: ya existe en Coursebox${estadoCB(x) === 'Borrador' ? ' como borrador' : ''}` }];
     out.push(n);
   }
   if (!out.length) return;

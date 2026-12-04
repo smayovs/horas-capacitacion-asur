@@ -57,7 +57,7 @@ export const GUIAS = [
 ];
 
 export const AUTO = { t: 'Lo que se actualiza solo', pasos: [
-  'Cada mañana a las 6:00 el portal consulta el catálogo de Coursebox: estado, horas, inscritos y fecha del último cambio de cada curso.',
+  'Cada mañana a las 6:00 el portal consulta el catálogo de Coursebox, borradores incluidos: estado, horas, inscritos y fecha del último cambio de cada curso.',
   'En la misma consulta trae los canales de Coursebox (los grupos) con sus miembros: se ven en <a href="#grupos">Grupos</a>, en el filtro de Personas y como destinatarios en Correos.',
   'Con eso avisa en Inicio de diferencias con el catálogo, de cursos que cambiaron después de su ficha y pasa a “En Coursebox” los cursos planeados que ya se crearon allá.',
   'No trae el avance de las personas ni la lista de usuarios: esos siguen llegando con los archivos de arriba.',
@@ -83,7 +83,7 @@ export default function ayuda(el, admin) {
     ${gs.map(g => `<section class="panel-s guia-sec" id="g-${g.k}"><h2>${esc(g.t)}</h2>${cuerpo(g)}</section>`).join('')}
     <section class="panel-s guia-sec"><h2>Cursos en Coursebox y cursos planeados</h2><ol class="guia-pasos">
       <li><b>En Coursebox:</b> cursos que ya existen en la plataforma. Son los que cuentan en Inicio, Aprobación y Fichas técnicas.</li>
-      <li><b>Planeados:</b> cursos de la Matriz que todavía no se crean en Coursebox (el backlog). Se ven en <a href="#cursos?v=planeados">Cursos › Planeados</a>.</li>
+      <li><b>Planeados:</b> cursos de la Matriz que todavía no se crean en Coursebox, ni siquiera como borrador (el backlog). Se ven en <a href="#cursos?v=planeados">Cursos › Planeados</a>.</li>
       <li>Cuando el Experto crea el curso en Coursebox, la consulta de la mañana lo detecta y el curso pasa solo a “En Coursebox”, donde sigue el flujo de aprobación.</li></ol></section>
     ${admin ? `<section class="panel-s guia-sec"><h2>${esc(AUTO.t)}</h2><ol class="guia-pasos">${AUTO.pasos.map(p => `<li>${p}</li>`).join('')}</ol></section>` : ''}`;
   const m = /#ayuda\/(\w+)/.exec(location.hash); if (m) el.querySelector('#g-' + m[1])?.scrollIntoView({ block: 'start' });

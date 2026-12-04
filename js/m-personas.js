@@ -2,6 +2,7 @@
 import { $, $$, esc, fN, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, norm, col, xlsxDownload, hoy, dropHTML, dropZone, uid, isEmail } from './util.js';
 import { S, store, esAdmin, IX, estadoFila, EST, nombreCompleto, esASUR, puedeVer, puedeGrupos, gruposP, gruposTodos, canalesP, canalesCB, guardarGrupo, borrarGrupo, cbUsuarios, DEMO } from './datos.js';
 import { flujoCanal } from './m-grupos.js';
+import { enCB, abrirInscribir, abrirBaja, inscribirSeleccion } from './m-inscripciones.js';
 import { rerender, duplicados, importarUsuarios } from './m-inicio.js';
 
 const F = { q: '', empresa: '', puesto: '', tipo: '', vista: '', grupo: '' };
@@ -34,7 +35,7 @@ export default function personas(el) {
     <div class="panel-s"><div class="sel-bar"><p class="hint" id="cuenta"></p>${puedeGrupos() ? `<div class="bulk" id="selbar" hidden><b id="nsel"></b>
       <button class="btn secondary s" id="sel-all">Seleccionar las ${'<span id="nfil"></span>'} del filtro</button>
       <label class="fld"><span class="vh">Grupo</span><select id="sel-g"><option value="">Agregar a grupo…</option>${optsGrupos('')}<option value="+">+ Nuevo grupo del portal con la selección</option></select></label>
-      ${F.grupo ? `<button class="btn ghost s" id="sel-out">${F.grupo.startsWith('cb:') ? 'Quitar del canal' : 'Quitar del grupo'}</button>` : ''}${esAdmin() && !DEMO ? '<button class="btn secondary s" id="sel-emp">Asignar empresa</button>' : ''}<button class="btn ghost s" id="sel-clr">Limpiar</button></div>` : ''}</div><div id="tabla"></div></div>`;
+      ${F.grupo ? `<button class="btn ghost s" id="sel-out">${F.grupo.startsWith('cb:') ? 'Quitar del canal' : 'Quitar del grupo'}</button>` : ''}${esAdmin() && !DEMO ? '<button class="btn secondary s" id="sel-emp">Asignar empresa</button><button class="btn secondary s" id="sel-ins">Inscribir o dar de baja</button>' : ''}<button class="btn ghost s" id="sel-clr">Limpiar</button></div>` : ''}</div><div id="tabla"></div></div>`;
   let rows = [];
   const draw = () => {
     const q = norm(F.q);
@@ -59,7 +60,7 @@ export default function personas(el) {
   function selbar() {
     const b = $('#selbar'); if (!b) return; b.hidden = !SEL.size && !rows.length; $('#nsel').textContent = SEL.size ? `${fN(SEL.size)} seleccionadas` : '';
     $('#nfil').textContent = fN(rows.length); $('#sel-all').hidden = !rows.length || rows.every(x => SEL.has(x.p.id));
-    $$('#sel-g, #sel-out, #sel-clr, #sel-emp', el).forEach(x => x.closest('label,button').hidden = !SEL.size);
+    $$('#sel-g, #sel-out, #sel-clr, #sel-emp, #sel-ins', el).forEach(x => x.closest('label,button').hidden = !SEL.size);
   }
   draw();
   el.addEventListener('change', async e => {
@@ -79,6 +80,7 @@ export default function personas(el) {
     if (t.closest('#sel-all')) { rows.forEach(x => SEL.add(x.p.id)); draw(); }
     if (t.closest('#sel-clr')) { SEL = new Set(); draw(); }
     if (t.closest('#sel-emp')) asignarEmpresa(S.personas.filter(p => SEL.has(p.id)));
+    if (t.closest('#sel-ins')) inscribirSeleccion(S.personas.filter(p => SEL.has(p.id)));
     if (t.closest('#sel-out') && F.grupo.startsWith('cb:')) { const c = canalesCB().find(x => 'cb:' + x.id === F.grupo); if (c) canalDesdeSeleccion(c, S.personas.filter(p => SEL.has(p.id)), 'quitar'); return; }
     if (t.closest('#sel-out')) { const g = { ...gruposP().find(x => x.id === F.grupo) }; g.miembros = (g.miembros || []).filter(m => !SEL.has(m)); try { await guardarGrupo(g); toast('Quitadas del grupo.'); SEL = new Set(); rerender(); } catch (x) { toast(x.message, true); } }
   });
@@ -108,10 +110,12 @@ export function abrirPersona(id) {
       <label class="fld"><span class="label">No. de TIA</span><input id="p-t" value="${esc(p.tia)}" ${dis}></label>
       ${esAdmin() ? '<div class="actions full"><button class="btn" type="submit">Guardar</button></div>' : ''}
     </form>
-    <section class="sec"><h3>Cursos (${fN(ins.length)})</h3>${ins.length ? `<ul class="list-plain">${ins.map(x => { const c = cursoDe(x.curso), e = estadoFila(x); return `<li><span>${esc(c ? (c.codigo + ' ' + c.nombre) : x.curso.replace(/^rep:/, ''))}<br><small class="muted">Inscrito ${fDate(x.i)}${x.fin ? ' · terminó ' + fDate(x.fin) : ''}</small></span>${badge(EST[e] + (e === 'P' ? ' ' + fP(x.p) : ''), { T: 'ok', P: 'warn', S: '' }[e])}</li>`; }).join('')}</ul>` : '<p class="hint">Sin inscripciones en el reporte de Coursebox.</p>'}</section>
-    <section class="sec"><h3>Le corresponden por su puesto y no está inscrito (${fN(falt.length)})</h3>${!p.puesto ? '<p class="hint">Captura el puesto para saber qué cursos le corresponden.</p>' : falt.length ? `<ul class="list-plain">${falt.map(c => `<li><span>${esc(c.codigo + ' ' + c.nombre)}</span>${badge(c.tipo === 'Normativo' ? 'Normativo' : 'No normativo', c.tipo === 'Normativo' ? 'bad' : '')}</li>`).join('')}</ul>${puedeVer('correos') ? '<div class="actions"><button class="btn secondary s" id="p-mail">Correo de invitación</button></div>' : ''}` : '<p class="hint">Está inscrito en todos los cursos de su puesto.</p>'}</section>`,
+    <section class="sec"><h3>Cursos (${fN(ins.length)})</h3>${ins.length ? `<ul class="list-plain">${ins.map(x => { const c = cursoDe(x.curso), e = estadoFila(x); return `<li><span>${esc(c ? (c.codigo + ' ' + c.nombre) : x.curso.replace(/^rep:/, ''))}<br><small class="muted">Inscrito ${fDate(x.i)}${x.fin ? ' · terminó ' + fDate(x.fin) : ''}</small></span><span class="li-acc">${badge(EST[e] + (e === 'P' ? ' ' + fP(x.p) : ''), { T: 'ok', P: 'warn', S: '' }[e])}${esAdmin() && enCB(c) ? `<button type="button" class="linkbtn" data-baja="${esc(c.id)}">Dar de baja</button>` : ''}</span></li>`; }).join('')}</ul>` : '<p class="hint">Sin inscripciones en el reporte de Coursebox.</p>'}</section>
+    <section class="sec"><h3>Le corresponden por su puesto y no está inscrito (${fN(falt.length)})</h3>${!p.puesto ? '<p class="hint">Captura el puesto para saber qué cursos le corresponden.</p>' : falt.length ? `<ul class="list-plain">${falt.map(c => `<li><span>${esc(c.codigo + ' ' + c.nombre)}</span><span class="li-acc">${badge(c.tipo === 'Normativo' ? 'Normativo' : 'No normativo', c.tipo === 'Normativo' ? 'bad' : '')}${esAdmin() && enCB(c) ? `<button type="button" class="linkbtn" data-insc="${esc(c.id)}">Inscribir</button>` : ''}</span></li>`).join('')}</ul>${puedeVer('correos') ? '<div class="actions"><button class="btn secondary s" id="p-mail">Correo de invitación</button></div>' : ''}` : '<p class="hint">Está inscrito en todos los cursos de su puesto.</p>'}</section>`,
     body => {
-      body.addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) abrirPersona(b.dataset.id); });
+      body.addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) abrirPersona(b.dataset.id);
+        const bj = e.target.closest('[data-baja]'); if (bj) abrirBaja(cursoDe(bj.dataset.baja), [p.email]);
+        const ic = e.target.closest('[data-insc]'); if (ic) abrirInscribir(cursoDe(ic.dataset.insc), [p.email]); });
       const m = $('#p-mail', body); if (m) m.onclick = () => { sessionStorage.setItem('gc-correo-preset', JSON.stringify({ tipo: 'invitacion', cursos: falt.map(c => c.id), faltan: [p.email] })); location.hash = 'correos'; };
       $('#fp', body).addEventListener('submit', async e => {
         e.preventDefault();

@@ -290,3 +290,14 @@ export async function cbCanal(paso, canal, agregar = [], quitar = []) {
   } else if (d.canales) ponerCanales(d.canales);
   return d.resultados;
 }
+// inscribir o dar de baja personas de un curso de Coursebox (máx. 80 por llamada): "previa" solo lee; "enviar" hace el cambio
+export async function cbInscripcion(paso, curso, inscribir = [], baja = []) {
+  return (await invocarCB({ accion: 'inscripcion', paso, curso, inscribir, baja }, 'Coursebox no respondió.')).resultados;
+}
+// cambia nombre, descripción, duración u objetivos de un curso en Coursebox
+export async function cbCursoEditar(curso, cambios) {
+  const { data, error } = await sb.functions.invoke('coursebox-lectura', { body: { accion: 'cursoEditar', curso, cambios } });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch { /* sin cuerpo */ } throw new Error(m); }
+  if (!data?.pasos) throw new Error(data?.error || 'Coursebox no respondió.');
+  return data;
+}

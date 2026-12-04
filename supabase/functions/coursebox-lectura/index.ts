@@ -10,6 +10,9 @@
 // - Canales (los grupos de Coursebox): "canales" lee los canales con nombre y sus miembros; "canal" agrega o quita personas
 //   de UN canal con nombre (nunca canales personales ni de curso). paso "previa" solo lee; "enviar" usa addFollower/removeFollower.
 //   Después de leer o cambiar, guarda la lista de canales en gc_cb_foto para que el portal la vea al día.
+// - Inscripciones: "inscripcion" inscribe (enrolUser) o da de baja (DELETE Courses/<id>/users) personas de UN curso.
+//   paso "previa" solo lee quién ya está inscrito; "enviar" hace el cambio.
+// - Datos del curso: "cursoEditar" cambia SOLO nombre, descripción, duración y objetivos de un curso (paso "enviar").
 // - Consulta diaria: pg_cron la llama con el encabezado x-cron-clave (= secret CB_CRON_CLAVE). Lee el catálogo y guarda
 //   la foto en gc_cb_foto: catálogo (nombres de cursos, estado, horas, inscritos) y canales con sus miembros
 //   (id, nombre y correo). gc_cb_foto solo la puede leer el Administrador.
@@ -110,10 +113,24 @@ async function getCoursebox(base: string, ruta: string, token: string) {
   }
 }
 
+// escritura en Coursebox (POST/DELETE) con el token de la integración; reintenta si responde 429
+async function escribirCoursebox(base: string, metodo: 'POST' | 'DELETE', ruta: string, cuerpo?: unknown) {
+  for (let i = 0; ; i++) {
+    const r = await fetch(new URL(ruta, base), {
+      method: metodo, headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Access-Token': tokenEnMemoria! },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo), signal: AbortSignal.timeout(15000) });
+    if (r.status === 429 && i < 2) { await r.body?.cancel(); await new Promise(ok => setTimeout(ok, 4000 * (i + 1))); continue; }
+    // deno-lint-ignore no-explicit-any
+    const c: any = await leer(r);
+    return { ok: r.ok, status: r.status, cuerpo: c, error: r.ok ? undefined : (c?.error?.message || `Coursebox respondió ${r.status}`) };
+  }
+}
+
 // ---------- catálogo compacto (sin datos personales) ----------
 // findCourses no está documentado más allá de {"my":true}, que solo trae los cursos de la cuenta y por páginas.
 // La función descubre sola: 1) qué filtro trae más cursos, 2) si acepta un tamaño de página, 3) cómo pedir la página siguiente.
-const VARIANTES: Record<string, unknown>[] = [{ my: false }, {}, { all: true }, { my: true }];
+// includeDrafts trae también los borradores (cursos que el Experto aún arma en Coursebox); con all:true llegan todos en una sola respuesta
+const VARIANTES: Record<string, unknown>[] = [{ all: true, includeDrafts: true }, { my: false, includeDrafts: true }, { all: true }, { my: false }, {}, { my: true }];
 const TAMANOS = ['limit', 'pageSize', 'perPage', 'size', 'take', 'count'];
 const PAGINAS: [string, 'pagina' | 'salto', number][] = [['page', 'pagina', 2], ['page', 'pagina', 1], ['pageNumber', 'pagina', 2], ['pageNumber', 'pagina', 1], ['skip', 'salto', 0], ['offset', 'salto', 0], ['start', 'salto', 0]];
 const MAX_PAGINAS = 150;
@@ -472,6 +489,96 @@ async function canalCambiar(req: Request, base: string, email: string, password:
   }
 }
 
+// ---------- inscripciones: inscribir o dar de baja personas de UN curso ----------
+// cuerpo: { paso: 'previa' | 'enviar', curso: id, inscribir: [correos], baja: [correos] } (máx. 80 por llamada)
+const MAX_INSC = 80;
+const idValido = (x: string) => /^[A-Za-z0-9-]{8,64}$/.test(x);
+async function inscripcion(req: Request, base: string, email: string, password: string, b: Record<string, unknown>) {
+  const enviar = b.paso === 'enviar', curso = String(b.curso || '');
+  const limpiar = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(x => String(x || '').trim().toLowerCase()).filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x) && x.length <= 120))];
+  const alta = limpiar(b.inscribir), baja = limpiar(b.baja).filter(x => !alta.includes(x));
+  if (!idValido(curso)) return json(req, { error: 'Curso no válido' }, 400);
+  if (!alta.length && !baja.length) return json(req, { error: 'No hay correos válidos' }, 400);
+  if (alta.length + baja.length > MAX_INSC) return json(req, { error: `Máximo ${MAX_INSC} personas por llamada` }, 400);
+  try {
+    const t = await obtenerToken(base, email, password, true);
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    const c = await getCoursebox(base, '/api/Courses/findCourse?id=' + encodeURIComponent(curso), tokenEnMemoria!);
+    // deno-lint-ignore no-explicit-any
+    const cc: any = (c.cuerpo as any)?.course ?? (c.cuerpo as any)?.data ?? c.cuerpo;
+    if (c.status >= 400 || !cc?.id) return json(req, { ok: false, error: 'Ese curso no existe en Coursebox' });
+    const l = await getCoursebox(base, `/api/Courses/${encodeURIComponent(curso)}/allLearners`, tokenEnMemoria!);
+    if (l.status >= 400) return json(req, { ok: false, error: `Coursebox respondió ${l.status} al pedir los inscritos` });
+    // deno-lint-ignore no-explicit-any
+    const ls: any[] = Array.isArray(l.cuerpo) ? l.cuerpo : (l.cuerpo as any)?.learners || (l.cuerpo as any)?.data || [];
+    const dentro = new Set(ls.map(x => x?.id).filter(Boolean));
+    const idx = await indiceUsuarios(base, email, password);
+    const out = [];
+    for (const [op, lista] of [['inscribir', alta], ['baja', baja]] as const) {
+      for (const correo of lista) {
+        const u = idx.get(correo);
+        if (!u) { out.push({ email: correo, op, encontrado: false }); continue; }
+        const cambia = op === 'inscribir' ? !dentro.has(u.id) : dentro.has(u.id);
+        if (!enviar || !cambia) { out.push({ email: correo, op, encontrado: true, cambia, enviado: false }); continue; }
+        const r = op === 'inscribir'
+          ? await escribirCoursebox(base, 'POST', `/api/Courses/${encodeURIComponent(curso)}/enrolUser`, { id: curso, userId: u.id })
+          : await escribirCoursebox(base, 'DELETE', `/api/Courses/${encodeURIComponent(curso)}/users?userId=${encodeURIComponent(u.id)}&userid=${encodeURIComponent(u.id)}`);
+        out.push({ email: correo, op, encontrado: true, cambia, enviado: r.ok, error: r.error });
+      }
+    }
+    return json(req, { ok: true, curso: { id: cc.id, nombre: String(cc.name ?? '').trim() }, resultados: out });
+  } catch (e) {
+    return json(req, { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }, 502);
+  }
+}
+
+// ---------- datos del curso: SOLO nombre, descripción, duración y objetivos ----------
+// cuerpo: { curso: id, cambios: { nombre?, descripcion?, horas?, objetivosTitulo?, objetivosHtml? } }
+async function cursoEditar(req: Request, base: string, email: string, password: string, b: Record<string, unknown>) {
+  const curso = String(b.curso || '');
+  // deno-lint-ignore no-explicit-any
+  const k: any = b.cambios && typeof b.cambios === 'object' ? b.cambios : {};
+  if (!idValido(curso)) return json(req, { error: 'Curso no válido' }, 400);
+  const texto = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0, max) : undefined;
+  const nombre = texto(k.nombre, 200), descripcion = texto(k.descripcion, 20000), oT = texto(k.objetivosTitulo, 200), oH = texto(k.objetivosHtml, 20000);
+  const horas = typeof k.horas === 'number' && isFinite(k.horas) && k.horas >= 0 && k.horas <= 500 ? k.horas : undefined;
+  if (nombre === '') return json(req, { error: 'El nombre no puede quedar vacío' }, 400);
+  if ([nombre, descripcion, oT, oH, horas].every(x => x === undefined)) return json(req, { error: 'No hay cambios' }, 400);
+  // quita lo que pueda ejecutar código: el texto viene del portal, pero se publica a todos los participantes
+  const limpio = (h: string) => h.replace(/<\s*(script|style|iframe|object|embed)[\s\S]*?<\s*\/\s*\1\s*>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/javascript:/gi, '');
+  try {
+    const t = await obtenerToken(base, email, password, true);
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    const ruta = '/api/Courses/findCourse?id=' + encodeURIComponent(curso);
+    const a = await getCoursebox(base, ruta, tokenEnMemoria!);
+    // deno-lint-ignore no-explicit-any
+    const c: any = (a.cuerpo as any)?.course ?? (a.cuerpo as any)?.data ?? a.cuerpo;
+    if (a.status >= 400 || !c?.id) return json(req, { ok: false, error: 'Ese curso no existe en Coursebox' });
+    const pasos: { que: string; ok: boolean; error?: string }[] = [];
+    const attrs: Record<string, unknown> = { id: curso };
+    if (nombre !== undefined) attrs.name = nombre;
+    if (descripcion !== undefined) attrs.description = limpio(descripcion);
+    if (horas !== undefined) attrs.duration = { ...(c.duration && typeof c.duration === 'object' ? c.duration : {}), hours: Math.floor(horas), mins: Math.round((horas % 1) * 60) };
+    if (Object.keys(attrs).length > 1) {
+      const r = await escribirCoursebox(base, 'POST', '/api/Courses/updateAttributes', { attributes: attrs });
+      pasos.push({ que: 'datos generales', ok: r.ok, error: r.error });
+    }
+    if (oT !== undefined || oH !== undefined) {
+      const prev = c.about?.advantages && typeof c.about.advantages === 'object' ? c.about.advantages : {};
+      const r = await escribirCoursebox(base, 'POST', '/api/Courses/update-about-advantages', { id: curso, advantages: { ...prev, ...(oT !== undefined ? { title: oT } : {}), ...(oH !== undefined ? { description: limpio(oH) } : {}) } });
+      pasos.push({ que: 'objetivos', ok: r.ok, error: r.error });
+    }
+    const d = await getCoursebox(base, ruta, tokenEnMemoria!);
+    // deno-lint-ignore no-explicit-any
+    const n: any = (d.cuerpo as any)?.course ?? (d.cuerpo as any)?.data ?? d.cuerpo;
+    const resumen = (x: any) => ({ nombre: String(x?.name ?? '').trim(), descripcion: x?.description ?? '', objetivosTitulo: x?.about?.advantages?.title ?? '', objetivosHtml: x?.about?.advantages?.description ?? '',
+      horas: x?.duration && (x.duration.hours != null || x.duration.mins != null) ? (+x.duration.hours || 0) + (+x.duration.mins || 0) / 60 : null, actualizado: x?.updatedAt ?? null });
+    return json(req, { ok: pasos.every(p => p.ok), pasos, antes: resumen(c), despues: d.status < 400 ? resumen(n) : null, error: pasos.find(p => !p.ok)?.error });
+  } catch (e) {
+    return json(req, { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }, 502);
+  }
+}
+
 // ---------- consulta diaria (pg_cron): guarda la foto del catálogo en gc_cb_foto ----------
 function mismaClave(a: string, b: string) { // comparación en tiempo constante
   const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
@@ -592,7 +699,7 @@ Deno.serve(async (req) => {
   let attrs: unknown = null, cuerpoPeticion: Record<string, unknown> = {};
   try {
     const b = await req.json(); if (b && typeof b === 'object') cuerpoPeticion = b; if (typeof b?.ruta === 'string' && b.ruta) ruta = b.ruta;
-    if (['catalogo', 'curso', 'cuenta', 'usuario', 'usuarios', 'canales', 'canal'].includes(b?.accion)) accion = b.accion; if (typeof b?.id === 'string') idCurso = b.id;
+    if (['catalogo', 'curso', 'cuenta', 'usuario', 'usuarios', 'canales', 'canal', 'inscripcion', 'cursoEditar'].includes(b?.accion)) accion = b.accion; if (typeof b?.id === 'string') idCurso = b.id;
     if (b?.paso === 'escribir') paso = 'escribir'; attrs = b?.attrs ?? null;
   } catch { /* sin cuerpo */ }
   if (accion === 'cuenta') {
@@ -608,6 +715,10 @@ Deno.serve(async (req) => {
     return await usuariosLote(req, base, email, password, cuerpoPeticion);
   }
   if (accion === 'canales') return await canalesLeer(req, base, email, password, clave);
+  if (accion === 'inscripcion' || accion === 'cursoEditar') {
+    if (!(email && password)) return json(req, { error: 'Esta acción necesita COURSEBOX_EMAIL y COURSEBOX_PASSWORD' }, 500);
+    return accion === 'inscripcion' ? await inscripcion(req, base, email, password, cuerpoPeticion) : await cursoEditar(req, base, email, password, cuerpoPeticion);
+  }
   if (accion === 'canal') {
     if (!(email && password)) return json(req, { error: 'Esta acción necesita COURSEBOX_EMAIL y COURSEBOX_PASSWORD' }, 500);
     return await canalCambiar(req, base, email, password, cuerpoPeticion);
