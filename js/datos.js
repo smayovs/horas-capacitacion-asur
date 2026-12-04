@@ -4,7 +4,8 @@ import { norm, splitCodigo, areaDeCodigo, parseCSV, cleanNombre, setAreas } from
 export const SB_URL = 'https://aepiqogklpqkfjicwqlx.supabase.co';
 export const SB_KEY = 'sb_publishable_OFn3e7Hc6i7_1m0j7KVPIA_EA9cEIY6';
 export const DOMAIN = '@asur.com.mx';
-export const DEMO = /[?&]demo\b/.test(location.search);
+// el modo demostración ya no se ofrece en el portal; solo la versión local (USB) lo enciende al generarse
+export const DEMO = false;
 
 // ---------- módulos y permisos ----------
 export const MODULOS = [

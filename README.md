@@ -19,9 +19,9 @@ Un solo portal para la capacitación de la Gerencia de Operaciones Lado Aire. Us
 2. Se publica con GitHub Pages: `index.html` es el portal y `horas.html` la app de Horas.
 3. Como administrador, en Configuración → Fuentes de datos carga la Matriz de Cursos y el exporte de usuarios; asigna perfiles y áreas en Configuración → Usuarios.
 
-**Modo demostración:** `index.html?demo` prueba con datos guardados solo en tu navegador, sin tocar Supabase.
+**Modo demostración:** ya no está disponible en el portal. Solo la versión local sin internet (`herramientas/version_local/crear_version_local.py`) lo enciende al generarse.
 
-**Prueba local:** `python3 ../herramientas/servidor_local.py` y abre http://localhost:8765/?demo
+**Prueba local:** `python3 ../herramientas/servidor_local.py` y abre http://localhost:8765/ (entra con tu cuenta).
 
 El sitio anterior de Horas quedó respaldado en la etiqueta `horas-antes-del-portal`.
 

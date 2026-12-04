@@ -584,3 +584,7 @@ body:not(.locked) .side{display:flex}
   .seg.big button{padding:7px 12px;font-size:.875rem}
   .demo-bar select,.demo-bar input{min-height:30px;padding:3px 8px;font-size:.875rem}
 }
+
+/* logo pequeño del menú contraído: mismo color que el logo completo */
+.logo-mini{color:#fff}
+.logo-mini use,.logo-mini path{fill:currentColor}
