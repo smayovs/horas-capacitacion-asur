@@ -90,7 +90,7 @@ export function cursos(el) {
       const c = nuevoCurso({ id: cursoId(s.codigo, s.nombre), codigo: s.codigo, nombre: s.nombre, area: areaDeCodigo(s.codigo), estado: 'Público', flujo: 'Publicado', duracion: s.duracion || null });
       await guardar(c, 'Agregado al catálogo desde el reporte de Coursebox'); };
   }
-  const m = /#cursos\/(.+)/.exec(location.hash); if (m) { const id = decodeURIComponent(m[1]); if (id === 'nuevo') { if (puedeCrear) abrirCurso(null); } else abrirCurso(id); }
+  const m = /#cursos\/(.+)/.exec(location.hash); if (m) { const id = decodeURIComponent(m[1]); if (id === 'nuevo') { if (puedeCrear) abrirCurso(null); } else if (id === 'coursebox') { if (esAdmin()) compararCoursebox(); } else abrirCurso(id); }
 }
 
 const estadoBadge = (e, pre) => badge((pre ? 'Coursebox: ' : '') + (e || 'Borrador'), e === 'Público' ? 'ok' : e === 'Restringido' ? 'info' : '');
@@ -382,6 +382,13 @@ const numH = v => v === '' || v == null || isNaN(+v) ? null : +v;
 // si Coursebox no trae horas no se marca diferencia (no se borra el dato del portal)
 const mismasHoras = (a, b) => { a = numH(a); b = numH(b); return b == null || (a != null && Math.abs(a - b) < 0.01); };
 let CB = null; // última consulta
+// resumen de la foto diaria para Inicio: diferencias por revisar, fecha y error de la última consulta
+export function avisoCoursebox() {
+  const f = S.fotoCB; if (!f) return null;
+  const R = f.datos?.ok ? cruzar(f.datos) : null;
+  return { n: R ? R.dif.length + R.soloCB.length : 0, dif: R?.dif.length || 0, solo: R?.soloCB.length || 0,
+    consultado: f.consultado, error: f.error, viejo: !f.consultado || Date.now() - new Date(f.consultado) > 2.5 * 864e5 };
+}
 
 function cruzar(cb) {
   const porCod = new Map(S.cursos.filter(c => c.codigo).map(c => [c.codigo.toUpperCase(), c])), porNom = new Map(S.cursos.map(c => [norm(c.nombre), c]));
@@ -398,7 +405,9 @@ function cruzar(cb) {
   return { pares, dif: pares.filter(p => p.difEstado || p.difHoras), iguales: pares.filter(p => !p.difEstado && !p.difHoras), soloCB, soloCatActivos: soloCat.filter(c => c.estado !== 'Borrador'), soloCatBorrador: soloCat.filter(c => c.estado === 'Borrador') };
 }
 
-async function compararCoursebox() {
+// con foto diaria se abre al instante; "Consultar ahora" pide el catálogo en vivo
+async function compararCoursebox(foto = true) {
+  if (foto && S.fotoCB?.datos?.ok) { CB = { ...S.fotoCB.datos, deFoto: true }; pintarComparacion(); return; }
   openDrawer('Comparar con Coursebox', 'Consultando Coursebox…', '<p class="muted">Leyendo el catálogo de Coursebox. Puede tardar unos segundos.</p>');
   try { CB = await cbCatalogo(); } catch (e) {
     $('#dr-sub').textContent = 'No se pudo consultar';
@@ -412,6 +421,7 @@ function pintarComparacion() {
   const hEst = (a, b) => `${estadoBadge(a)} → ${estadoBadge(b)}`;
   const hHoras = (a, b) => `${a == null || a === '' ? '—' : fH(a)} → ${b == null ? '—' : fH(b)} h`;
   openDrawer('Comparar con Coursebox', `${pl(CB.total, 'curso', 'cursos')} en Coursebox${CB.paginacion && CB.paginacion !== 'una sola página' ? ' (' + esc(CB.paginacion) + ')' : ''} · consultado ${new Date(CB.consultado).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}`, `
+    ${CB.deFoto ? `<div class="msg" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>Consulta automática de cada mañana.${S.fotoCB.error ? ` <b>La última falló</b> (${esc(new Date(S.fotoCB.intento).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }))}): ${esc(S.fotoCB.error)}` : ''}</span><button class="btn secondary s" id="cbAhora">Consultar ahora</button></div>` : ''}
     ${parcial ? '<p class="msg warn">Coursebox solo devolvió los cursos en los que participa la cuenta de la integración. Los cursos “solo en el catálogo” pueden existir en Coursebox de todos modos.</p>' : ''}
     ${!parcial && CB.paginacion === 'una sola página' && CB.total > 0 && CB.total % 10 === 0 ? `<p class="msg warn">Coursebox devolvió exactamente ${fN(CB.total)} cursos y no aceptó pedir más páginas: puede que falten cursos. Los “solo en el catálogo” podrían existir allá.</p>` : ''}
     <p class="msg">${pl(R.iguales.length, 'curso coincide', 'cursos coinciden')} · <b>${pl(R.dif.length, 'con diferencias', 'con diferencias')}</b> · ${pl(R.soloCB.length, 'solo en Coursebox', 'solo en Coursebox')} · ${pl(R.soloCatActivos.length, 'activo solo en el catálogo', 'activos solo en el catálogo')}</p>
@@ -443,6 +453,7 @@ function pintarComparacion() {
       { k: 'est', l: 'Estado', v: p => p.c.estado, html: p => estadoBadge(p.c.estado) },
       { k: 'ins', l: 'Inscritos en Coursebox', num: true, v: p => p.x.inscritos ?? -1, html: p => p.x.inscritos == null ? '—' : fN(p.x.inscritos) },
     ]);
+    if ($('#cbAhora', b)) $('#cbAhora', b).onclick = () => compararCoursebox(false);
     b.addEventListener('click', async e => {
       const u = e.target.closest('[data-usar]'), ag = e.target.closest('[data-agregar]'), todas = e.target.closest('#cbTodas');
       if (u) { u.disabled = true; await usarCoursebox(R.dif.filter(p => p.c.id === u.dataset.usar)); }
@@ -452,7 +463,7 @@ function pintarComparacion() {
         if (S.cursos.some(y => y.id === c.id)) { toast('Ya hay un curso con ese código en el catálogo.', true); ag.disabled = false; return; }
         if (await guardar(c, 'Agregado al catálogo desde Coursebox', {}, true)) pintarComparacion(); else ag.disabled = false; }
     });
-  });
+  }, { onClose: () => { if (location.hash === '#cursos/coursebox') history.replaceState(null, '', '#cursos'); } });
 }
 
 // copia estado y horas de Coursebox al catálogo del portal (no toca Coursebox)

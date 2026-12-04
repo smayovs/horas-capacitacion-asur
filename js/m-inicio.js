@@ -1,5 +1,6 @@
 // Inicio: tablero con el estado de la capacitación (los archivos se cargan en Configuración → Fuentes de datos)
 import { $, esc, fN, fP, toast, readText, splitCodigo, areaDeCodigo, norm, pl, fDate, areaNombre, col } from './util.js';
+import { avisoCoursebox } from './m-cursos.js';
 import { S, DEMO, store, esAdmin, enAlcance, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, personaDesdeFila, estadoFila, flujoNombre } from './datos.js';
 
 export const rerender = () => window.dispatchEvent(new Event('gc:render'));
@@ -29,6 +30,10 @@ export default function inicio(el) {
   if (sinFicha.length && puedeVer('fichas')) pend.push([pl(sinFicha.length, 'curso', 'cursos') + ' sin ficha técnica', '#fichas', rol === 'consulta' ? 'Ver' : 'Crear fichas', '']);
   if (IX.sinCatalogo.length && esAdmin()) pend.push([pl(IX.sinCatalogo.length, 'curso del reporte no está', 'cursos del reporte no están') + ' en el catálogo', '#cursos', 'Revisar', '']);
   if (dup.length && puedeVer('personas')) pend.push([pl(dup.length, 'persona tiene', 'personas tienen') + ` más de una cuenta (${fN(nDup)} cuentas en total)`, '#personas', 'Ver', '']);
+  // consulta diaria a Coursebox: diferencias listas para revisar (no se aplican solas)
+  const cb = esAdmin() ? avisoCoursebox() : null;
+  if (cb?.n) pend.push([`Coursebox: ${[cb.dif && pl(cb.dif, 'curso con diferencias', 'cursos con diferencias') + ' de estado u horas', cb.solo && pl(cb.solo, 'curso nuevo', 'cursos nuevos') + ' que no está en el catálogo'].filter(Boolean).join(' y ')}`, '#cursos/coursebox', 'Revisar', 'info']);
+  if (cb && (cb.error || cb.viejo)) pend.push([cb.error ? `La consulta diaria a Coursebox falló: ${esc(cb.error)}` : 'La consulta diaria a Coursebox no ha corrido en más de dos días', '#cursos/coursebox', 'Ver', 'warn']);
   const porAsignar = cs.filter(c => /-X+$/i.test(c.codigo || '')).length;
   if (porAsignar && esAdmin()) pend.push([pl(porAsignar, 'curso tiene', 'cursos tienen') + ' el código por asignar (terminan en X)', '#cursos', 'Ver', '']);
   const sinPuesto = S.personas.filter(p => !p.puesto).length;

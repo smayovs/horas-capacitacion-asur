@@ -87,6 +87,11 @@ export const store = {
     const { data, error } = await sb.from('reporte').select('datos,generado').eq('id', 1).maybeSingle();
     if (error) throw error; return data ? data.datos : null;
   },
+  async getFotoCB() {
+    if (DEMO) return null;
+    const { data, error } = await sb.from('gc_cb_foto').select('datos,consultado,intento,error').eq('id', 1).maybeSingle();
+    if (error) throw error; return data;
+  },
   async setReporteDemo(datos) { localStorage.setItem('gc-demo-reporte', JSON.stringify(datos)); },
   async perfiles() {
     if (DEMO) { const o = lsGet('perfiles'); return Object.values(o); }
@@ -122,6 +127,8 @@ export async function cargarTodo() {
   S.altas = puedeVer('altas') ? await store.list('gc_altas').catch(() => []) : [];
   // gc_correos guarda textos de correos y grupos de personas; lo leen Administrador y Gerente
   S.correos = ['admin', 'gerente'].includes(S.me?.rol) ? await store.list('gc_correos').catch(() => []) : [];
+  // foto diaria del catálogo de Coursebox (la toma pg_cron; solo la lee el Administrador)
+  S.fotoCB = esAdmin() ? await store.getFotoCB().catch(() => null) : null;
   setAreas(S.config.areas);
   indexar();
 }

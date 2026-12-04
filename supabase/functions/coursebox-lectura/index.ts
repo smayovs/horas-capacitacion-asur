@@ -1,15 +1,21 @@
-// Edge Function de PRUEBA, solo lectura, para la API de Coursebox.
+// Edge Function de solo lectura para la API de Coursebox.
 // - Solo la puede llamar un usuario con sesión iniciada y perfil "admin" del portal.
 // - Solo hace GET a rutas que empiezan con /api/ (nunca PUT/DELETE ni POST de datos): no puede cambiar nada en Coursebox.
 //   El único POST es /auth/login, para obtener el token de acceso.
 // - Las credenciales viven en secrets; nunca se devuelven ni se registran. El token solo vive en memoria.
-// - No guarda nada en la base de datos; devuelve una muestra recortada con correos enmascarados.
+// - Para el Administrador no guarda nada en la base de datos; la ruta libre devuelve una muestra recortada con correos enmascarados.
+// - Acciones: "catalogo" (todos los cursos, compacto) y "curso" (descripción, objetivos y temario de un curso para la ficha).
+// - Consulta diaria: pg_cron la llama con el encabezado x-cron-clave (= secret CB_CRON_CLAVE). Lee el catálogo y guarda
+//   la foto en gc_cb_foto (solo nombres de cursos, estado, horas y número de inscritos; ningún dato personal).
+//   No cambia nada en Coursebox ni en el catálogo del portal: el Administrador revisa las diferencias y decide.
 //
 // Secrets (Supabase → Edge Functions → Secrets):
 //   COURSEBOX_BASE_URL  el dominio de tu portal de Coursebox, p. ej. https://my.coursebox.ai (obligatoria)
 //   COURSEBOX_EMAIL     correo de la cuenta de Coursebox con la que entra la función
 //   COURSEBOX_PASSWORD  contraseña de esa cuenta
 //   COURSEBOX_API_KEY   respaldo: solo se usa si no hay correo y contraseña (Coursebox la rechazó como token)
+//   CB_CRON_CLAVE       clave de la consulta diaria (la genera supabase/coursebox-diario.sql en el Vault)
+// SUPABASE_SERVICE_ROLE_KEY también la pone Supabase; solo se usa para escribir gc_cb_foto en la consulta diaria.
 // SUPABASE_URL y SUPABASE_ANON_KEY los pone Supabase solo.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -118,11 +124,16 @@ const compacto = (c: any) => ({
 });
 
 async function catalogo(req: Request, base: string, email?: string, password?: string, clave?: string) {
-  try {
+  try { return json(req, await catalogoDatos(base, email, password, clave)); }
+  catch (e) { return json(req, { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }, 502); }
+}
+
+async function catalogoDatos(base: string, email?: string, password?: string, clave?: string) {
+  {
     let token = clave ?? '';
     if (email && password) {
       const t = await obtenerToken(base, email, password);
-      if (!t.token) return json(req, { ok: false, paso: 'login', status: t.status, error: 'Coursebox no aceptó el correo o la contraseña' });
+      if (!t.token) return { ok: false, paso: 'login', status: t.status, error: 'Coursebox no aceptó el correo o la contraseña' };
       token = t.token;
     }
     const pruebas: unknown[] = [];
@@ -145,7 +156,7 @@ async function catalogo(req: Request, base: string, email?: string, password?: s
     // deno-lint-ignore no-explicit-any
     let filtro: Record<string, unknown> = {}, primera: any[] | null = null;
     for (const v of VARIANTES) { const l = await pedir(v); if (l && (!primera || l.length > primera.length)) { primera = l; filtro = v; } }
-    if (!primera) return json(req, { ok: false, pruebas, error: 'Coursebox no devolvió la lista de cursos' });
+    if (!primera) return { ok: false, pruebas, error: 'Coursebox no devolvió la lista de cursos' };
 
     // 2) ¿acepta un tamaño de página más grande?
     let tamano: Record<string, unknown> = {}, paginacion = 'una sola página';
@@ -176,7 +187,81 @@ async function catalogo(req: Request, base: string, email?: string, password?: s
       }
     }
     const cursos = [...vistos.values()].map(compacto).filter(c => c.id && !c.eliminado);
-    return json(req, { ok: true, variante: JSON.stringify(filtro), paginacion, pruebas, total: cursos.length, cursos, consultado: new Date().toISOString() });
+    return { ok: true, variante: JSON.stringify(filtro), paginacion, pruebas, total: cursos.length, cursos, consultado: new Date().toISOString() };
+  }
+}
+
+// ---------- consulta diaria (pg_cron): guarda la foto del catálogo en gc_cb_foto ----------
+function mismaClave(a: string, b: string) { // comparación en tiempo constante
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length; for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return d === 0;
+}
+
+async function fotoDiaria(req: Request, base: string, email?: string, password?: string, clave?: string) {
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  const ahora = new Date().toISOString();
+  // deno-lint-ignore no-explicit-any
+  let d: any;
+  try { d = await catalogoDatos(base, email, password, clave); }
+  catch (e) { d = { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }; }
+  // si falla, se conserva la última foto buena y solo se anota el error
+  const fila = d.ok ? { id: 1, datos: { ...d, pruebas: undefined }, consultado: d.consultado, intento: ahora, error: null }
+    : { id: 1, intento: ahora, error: String(d.error || 'Error desconocido').slice(0, 300) };
+  const { error } = await admin.from('gc_cb_foto').upsert(fila);
+  if (error) return json(req, { ok: false, error: 'No se pudo guardar la foto: ' + error.message }, 500);
+  return json(req, { ok: !!d.ok, total: d.total ?? null, error: d.ok ? undefined : fila.error });
+}
+
+// ---------- detalle de un curso para la ficha técnica (sin datos personales) ----------
+const CLAVES_TEMARIO = /^(sections?|modules?|chapters?|lessons?|activities|contents?|curriculum|units?|topics?|children|items|pages)$/i;
+// busca el temario en la respuesta sin conocer su forma: listas de objetos con título o nombre, anidadas hasta 3 niveles
+// deno-lint-ignore no-explicit-any
+function buscarTemario(c: any): { l: number; t: string }[] {
+  const out: { l: number; t: string }[] = [];
+  // deno-lint-ignore no-explicit-any
+  const lista = (o: any): any[] | null => {
+    if (!o || typeof o !== 'object') return null;
+    for (const [k, v] of Object.entries(o)) if (CLAVES_TEMARIO.test(k) && Array.isArray(v) && v.some(x => x && typeof x === 'object' && (x.title || x.name))) return v;
+    return null;
+  };
+  // deno-lint-ignore no-explicit-any
+  const recorrer = (arr: any[], l: number) => {
+    for (const x of arr) {
+      const t = String(x?.title ?? x?.name ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!t || x?.isDeleted) continue;
+      out.push({ l: Math.min(l, 2), t });
+      const hijos = lista(x); if (hijos && l < 3) recorrer(hijos, l + 1);
+    }
+  };
+  const raiz = lista(c); if (raiz) recorrer(raiz, 0);
+  return out;
+}
+
+async function detalleCurso(req: Request, base: string, id: string, email?: string, password?: string, clave?: string) {
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return json(req, { error: 'id de curso no válido' }, 400);
+  try {
+    let token = clave ?? '';
+    const entrar = async (renovar = false) => {
+      if (!(email && password)) return !!token;
+      const t = await obtenerToken(base, email, password, renovar); if (t.token) token = t.token; return !!t.token;
+    };
+    if (!(await entrar())) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    const ruta = '/api/Courses/findCourse?id=' + encodeURIComponent(id);
+    let r = await getCoursebox(base, ruta, token);
+    if (r.status === 401 && (await entrar(true))) r = await getCoursebox(base, ruta, token);
+    if (r.status >= 400) return json(req, { ok: false, status: r.status, error: `Coursebox respondió ${r.status} al pedir el curso` });
+    // deno-lint-ignore no-explicit-any
+    const d: any = r.cuerpo, c = d?.course ?? d?.data?.course ?? d?.data ?? d;
+    if (!c || typeof c !== 'object' || !c.id) return json(req, { ok: false, error: 'Coursebox no devolvió el curso', campos: d && typeof d === 'object' ? Object.keys(d) : typeof d });
+    const habilidades = Array.isArray(c.about?.skills) ? c.about.skills.filter((x: unknown) => typeof x === 'string') : [];
+    return json(req, {
+      ok: true, id: c.id, nombre: String(c.name ?? '').trim(), descripcion: c.description ?? '',
+      objetivosTitulo: c.about?.advantages?.title ?? '', objetivosHtml: c.about?.advantages?.description ?? '', habilidades,
+      horas: c.duration && (c.duration.hours != null || c.duration.mins != null) ? (+c.duration.hours || 0) + (+c.duration.mins || 0) / 60 : null,
+      idioma: c.language ?? '', calificacion: c.gradingMethod ?? '', actualizado: c.updatedAt ?? null,
+      temario: buscarTemario(c), campos: Object.keys(c),
+    });
   } catch (e) {
     return json(req, { ok: false, error: `No se pudo conectar con Coursebox: ${(e as Error).message}` }, 502);
   }
@@ -185,6 +270,16 @@ async function catalogo(req: Request, base: string, email?: string, password?: s
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) });
   if (req.method !== 'POST') return json(req, { error: 'Método no permitido' }, 405);
+
+  // 0) Consulta diaria programada: entra con la clave de pg_cron, no con sesión
+  const claveCron = req.headers.get('x-cron-clave');
+  if (claveCron !== null) {
+    const esperada = Deno.env.get('CB_CRON_CLAVE') ?? '';
+    if (esperada.length < 32 || !mismaClave(claveCron, esperada)) return json(req, { error: 'Clave no válida' }, 401);
+    const b0 = Deno.env.get('COURSEBOX_BASE_URL');
+    if (!b0) return json(req, { error: 'Falta el secret COURSEBOX_BASE_URL' }, 500);
+    return await fotoDiaria(req, b0, Deno.env.get('COURSEBOX_EMAIL'), Deno.env.get('COURSEBOX_PASSWORD'), Deno.env.get('COURSEBOX_API_KEY'));
+  }
 
   // 1) Solo administradores del portal
   const auth = req.headers.get('Authorization') ?? '';
@@ -204,10 +299,14 @@ Deno.serve(async (req) => {
   if (!(email && password) && !clave) return json(req, { error: 'Faltan los secrets COURSEBOX_EMAIL y COURSEBOX_PASSWORD' }, 500);
 
   // 3) Ruta: solo GET bajo /api/ (por defecto, listar cursos). accion "catalogo" devuelve el catálogo compacto.
-  let ruta = '/api/Courses/findCourses?pageOptions=' + encodeURIComponent('{"my":true}'), accion = '';
-  try { const b = await req.json(); if (typeof b?.ruta === 'string' && b.ruta) ruta = b.ruta; if (b?.accion === 'catalogo') accion = 'catalogo'; } catch { /* sin cuerpo */ }
+  let ruta = '/api/Courses/findCourses?pageOptions=' + encodeURIComponent('{"my":true}'), accion = '', idCurso = '';
+  try {
+    const b = await req.json(); if (typeof b?.ruta === 'string' && b.ruta) ruta = b.ruta;
+    if (b?.accion === 'catalogo' || b?.accion === 'curso') accion = b.accion; if (typeof b?.id === 'string') idCurso = b.id;
+  } catch { /* sin cuerpo */ }
   if (!/^\/api\/[A-Za-z0-9_\-\/]+(\?.*)?$/.test(ruta) || ruta.includes('..')) return json(req, { error: 'Ruta no permitida: debe empezar con /api/' }, 400);
   if (accion === 'catalogo') return await catalogo(req, base, email, password, clave);
+  if (accion === 'curso') return await detalleCurso(req, base, idCurso, email, password, clave);
 
   try {
     // 4) Token: con correo y contraseña si existen; si no, la API Key como respaldo
