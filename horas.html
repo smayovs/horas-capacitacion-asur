@@ -597,8 +597,8 @@ td.big{white-space:nowrap}
 .dr-grab,.dr-foot{display:none}
 @media (max-width:760px){
   .top{top:calc(-62px + env(safe-area-inset-top,0px))}
-  .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);overflow:visible;margin-inline:0;padding:4px 0}
-  .tabs a{justify-content:center;padding:11px 4px;font-size:.9375rem}
+  .tabs{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:16px;margin-inline:-16px;padding:4px 16px;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 16px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 16px,#000 calc(100% - 24px),transparent)}
+  .tabs a{flex:none;scroll-snap-align:start;padding:11px 14px;font-size:.9375rem}
   .drawer{height:82vh}
   .dr-grab{display:block;position:absolute;top:6px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:color-mix(in srgb,#fff 45%,transparent);z-index:1}
   .dr-foot{display:block;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);box-shadow:0 -1px 0 var(--line)}
@@ -650,7 +650,7 @@ main{flex:1 0 auto;width:100%}
 .linkbtn{all:unset;cursor:pointer;color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .gate-form .fld input[type=text],.gate-form .fld input[type=email]{background:#fff;color:#0f1620;border-color:transparent}
 #cCode{text-transform:uppercase;letter-spacing:.18em;font-weight:600}
-.code-box{background:var(--surface);border-radius:var(--r);padding:20px 24px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;box-shadow:inset 4px 0 0 var(--teal)} /* taste-skill-ignore: marca del aviso */
+.code-box{background:var(--surface);border-radius:var(--r);padding:20px 24px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;border:1px solid color-mix(in srgb,var(--teal) 55%,transparent)}
 .code-box p{margin:0}
 .code-big{font:700 clamp(1.75rem,4vw,2.5rem)/1 var(--display);letter-spacing:.2em;color:var(--brand-ink);font-variant-numeric:tabular-nums;user-select:all}
 .ucode{color:var(--warn-fg);font-weight:600}
@@ -851,7 +851,7 @@ main{flex:1 0 auto;width:100%}
     <label class="fld f-q"><span class="label">Buscar persona</span><input type="search" id="f-q" placeholder="Nombre o correo"></label>
     <label class="fld f-curso"><span class="label">Curso</span><select id="f-curso"></select></label>
     <button class="btn secondary f-more" type="button" data-act="more-f" aria-expanded="false" aria-controls="filters">Más filtros</button>
-    <label class="fld f-adv"><span class="label">Área</span><select id="f-area"></select></label>
+    <label class="fld f-adv"><span class="label">Área de la persona</span><select id="f-area"></select></label>
     <label class="fld f-adv"><span class="label">Estado</span><select id="f-estado"><option value="">Todos</option><option value="T">Terminado</option><option value="P">En progreso</option><option value="S">Sin iniciar</option><option value="N">Pendiente (sin terminar)</option></select></label>
     <label class="fld f-adv"><span class="label">Inscripción desde</span><input type="date" id="f-desde"></label>
     <label class="fld f-adv"><span class="label">Inscripción hasta</span><input type="date" id="f-hasta"></label>
@@ -989,7 +989,7 @@ const pl=(n,a,b)=>`${fN(n)} ${n===1?a:b}`;
 const d1=n=>n.toLocaleString('es-MX',{maximumFractionDigits:1});
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const col=new Intl.Collator('es',{sensitivity:'base',numeric:true});
-const TABS=[['panorama','Panorama'],['cursos','Cursos'],['personas','Personas'],['detalle','Detalle'],['informes','Informes'],['actualizar','Actualizar'],['usuarios','Usuarios']];
+const TABS=[['panorama','Panorama'],['cursos','Horas por curso'],['personas','Horas por persona'],['detalle','Detalle'],['informes','Informes'],['actualizar','Actualizar'],['usuarios','Usuarios']];
 const ADMIN_TABS=['actualizar','usuarios'];
 const EST={T:'Terminado',P:'En progreso',S:'Sin iniciar'};
 const ESTF={T:'Terminado',P:'En progreso',S:'Sin iniciar',N:'Pendiente'};
@@ -1085,14 +1085,19 @@ const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 const cleanName=n=>n.replace(/\s+-\s+ASUR$/i,'');
 // "CUN-OPS-1/0 Introducción…" → código y nombre por separado
-const splitCurso=n=>{const m=/^(\S+\/\d+)\s+(.+)$/.exec(n);return m?{code:m[1],name:m[2].replace(/\.$/,'')}:{code:'',name:n}};
+// la revisión (/0) no se muestra, igual que en el catálogo del portal
+const splitCurso=n=>{const m=/^(\S+?)(?:\/\d+)\s+(.+)$/.exec(n);return m?{code:m[1],name:m[2].replace(/\.$/,'').trim()}:{code:'',name:n}};
+const cursoLabel=n=>{const s=splitCurso(n);return s.code?`${s.code} ${s.name}`:s.name};
 const cursoCell=n=>{const s=splitCurso(n);return `${s.code?`<span class="code">${esc(s.code)}</span>`:''}<span class="cname">${esc(s.name)}</span>`};
 const cname=id=>(data.cursos.find(c=>c.id===id)||{}).nombre||'';
 function pKey(iso){return iso.slice(0,7)}
 function pLab(k){const [y,m]=k.split('-');return MES[+m-1]+' '+y}
 function fDate(iso){if(!iso)return '';const [d]=iso.split('T');const [y,m,dd]=d.split('-');return `${dd}/${m}/${y}`}
 let ALL=[];
-function buildRows(){ALL=[];if(!data)return;data.cursos.forEach(c=>c.filas.forEach(r=>{const dur=+c.duracion||0;
+function unirCursos(){const m=new Map();data.cursos.forEach(c=>{const x=m.get(c.id);if(!x){m.set(c.id,c);return}
+  const ya=new Set(x.filas.map(r=>(r.e||r.n).toLowerCase()));c.filas.forEach(r=>{const k=(r.e||r.n).toLowerCase();if(!ya.has(k)){ya.add(k);x.filas.push(r)}});
+  if(!(+x.duracion)&&+c.duracion)x.duracion=c.duracion});data.cursos=[...m.values()]}
+function buildRows(){ALL=[];if(!data)return;unirCursos();data.cursos.forEach(c=>c.filas.forEach(r=>{const dur=+c.duracion||0;
   ALL.push({cid:c.id,curso:c.nombre,nombre:cleanName(r.n),email:r.e,ch:r.ch||'',areas:areasDe(r.ch),res:r.r,est:estado(r),pct:r.p,dur,horas:r.p*dur,falta:(1-r.p)*dur,ins:r.i||'',fin:r.fin||'',src:r})}))}
 function filtered(skip){const q=F.q.trim().toLowerCase(),fe=skip==='estado'?'':F.estado;
   return ALL.filter(r=>(skip==='curso'||!F.curso||r.cid===F.curso)&&(!F.area||r.areas.includes(F.area))
@@ -1170,8 +1175,8 @@ function renderChrome(){
   if(locked)renderGate();
 }
 function fillFilters(){
-  const cs=[...data.cursos].sort((a,b)=>col.compare(a.nombre,b.nombre));
-  const sc=$('#f-curso');sc.innerHTML='<option value="">Todos los cursos</option>'+cs.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('');
+  const cs=[...data.cursos].sort((a,b)=>col.compare(cursoLabel(a.nombre),cursoLabel(b.nombre)));
+  const sc=$('#f-curso');sc.innerHTML='<option value="">Todos los cursos</option>'+cs.map(c=>`<option value="${c.id}">${esc(cursoLabel(c.nombre))}</option>`).join('');
   if(!cs.some(c=>c.id===F.curso))F.curso='';sc.value=F.curso;
   const as=[...new Set(ALL.flatMap(r=>r.areas))].sort((a,b)=>a==='Sin área'?1:b==='Sin área'?-1:col.compare(a,b));
   const sa=$('#f-area');sa.innerHTML='<option value="">Todas las áreas</option>'+as.map(a=>`<option>${esc(a)}</option>`).join('');
@@ -1222,8 +1227,8 @@ function renderDrawer(){const s=drCur;if(!s)return;const pre=s.mode==='curso'?cu
 function closeDrill(){const d=$('#drawer'),sc=$('#scrim');if(d.hidden)return;['main','.top','.foot'].forEach(x=>{const el=$(x);if(el)el.inert=false});d.classList.remove('on');sc.classList.remove('on');document.body.style.overflow='';
   setTimeout(()=>{d.hidden=sc.hidden=true},280);drCur=null;if(drFrom&&drFrom.isConnected)drFrom.focus({preventScroll:true})}
 function drillXlsx(){const s=drCur;if(!s||!window.XLSX)return;const wb=XLSX.utils.book_new();
-  const a=s.mode==='per'?[['Nombre','Correo','Área','Cursos','Terminados','Avance promedio','Horas','Horas por completar'],...s.rows.map(p=>[p.nombre,p.email,p.area,p.n,p.ok,p.avance,+p.horas.toFixed(4),+p.falta.toFixed(4)])]
-    :[['Curso','Nombre','Correo','Área','Estado','Avance','Horas','Inscripción','Término'],...s.rows.map(r=>[r.curso,r.nombre,r.email,r.ch,EST[r.est],r.pct,+r.horas.toFixed(4),fDate(r.ins),fDate(r.fin)])];
+  const a=s.mode==='per'?[['Nombre','Correo','Área de la persona','Cursos','Terminados','Avance promedio','Horas','Horas por completar'],...s.rows.map(p=>[p.nombre,p.email,p.area,p.n,p.ok,p.avance,+p.horas.toFixed(4),+p.falta.toFixed(4)])]
+    :[['Curso','Nombre','Correo','Área de la persona','Estado','Avance','Horas','Inscripción','Término'],...s.rows.map(r=>[r.curso,r.nombre,r.email,r.ch,EST[r.est],r.pct,+r.horas.toFixed(4),fDate(r.ins),fDate(r.fin)])];
   const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map(()=>({wch:24}));XLSX.utils.book_append_sheet(wb,ws,'Detalle');
   saveFile(`${s.title.replace(/[^\wáéíóúñÁÉÍÓÚÑ ]+/g,'').trim().replace(/\s+/g,'_').slice(0,60)}_${stamp()}.xlsx`,new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})]))}
 
@@ -1499,12 +1504,12 @@ const stamp=()=>new Date().toISOString().slice(0,10);
 function saveFile(filename,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 function doXlsx(){
   const rows=filtered();if(!rows.length)return;const wb=XLSX.utils.book_new();
-  const filtros=[['Filtro','Valor'],['Curso',F.curso?cname(F.curso):'Todos'],['Área',F.area||'Todas'],['Estado',F.estado?ESTF[F.estado]:'Todos'],['Inscripción desde',F.desde||'—'],['Inscripción hasta',F.hasta||'—'],['Búsqueda',F.q||'—'],[],['Fuente',data.reporte||''],['Datos al',fDate(data.fecha||data.generado)],['Descargado',fDate(new Date().toISOString())]];
+  const filtros=[['Filtro','Valor'],['Curso',F.curso?cname(F.curso):'Todos'],['Área de la persona',F.area||'Todas'],['Estado',F.estado?ESTF[F.estado]:'Todos'],['Inscripción desde',F.desde||'—'],['Inscripción hasta',F.hasta||'—'],['Búsqueda',F.q||'—'],[],['Fuente',data.reporte||''],['Datos al',fDate(data.fecha||data.generado)],['Descargado',fDate(new Date().toISOString())]];
   const sheets=[
     ['Cursos',[['Curso','Inscritos','Terminaron','Tasa de terminación','Avance promedio','Días promedio para terminar','Duración (h)','Horas','Horas por completar'],...porCurso(filtered('curso')).filter(r=>!F.curso||r.id===F.curso).sort((a,b)=>cmp(a.curso,b.curso)).map(r=>[r.curso,r.n,r.ok,r.tasa,r.avance,r.dprom==null?'':+r.dprom.toFixed(1),r.dur,+r.horas.toFixed(4),+r.falta.toFixed(4)])],{3:'0.0%',4:'0.0%',7:'0.00',8:'0.00'}],
-    ['Personas',[['Nombre','Correo','Área','Cursos','Terminados','Avance promedio','Horas acumuladas','Horas por completar'],...porPersona(rows).sort((a,b)=>b.horas-a.horas).map(p=>[p.nombre,p.email,p.area,p.n,p.ok,p.avance,+p.horas.toFixed(4),+p.falta.toFixed(4)])],{5:'0.0%',6:'0.00',7:'0.00'}],
-    ['Detalle',[['Curso','Nombre','Correo','Área','Estado','Avance','Duración (h)','Horas','Inscripción','Término'],...[...rows].sort((a,b)=>cmp(a.curso,b.curso)||cmp(a.nombre,b.nombre)).map(r=>[r.curso,r.nombre,r.email,r.ch,EST[r.est],r.pct,r.dur,+r.horas.toFixed(4),fDate(r.ins),fDate(r.fin)])],{5:'0.0%',6:'0.00',7:'0.00'}],
-    ['Areas',[['Área','Personas','Inscripciones','Terminadas','Tasa de terminación','Horas','Horas por completar'],...porArea(rows).sort((a,b)=>cmp(a.area,b.area)).map(r=>[r.area,r.personas,r.n,r.ok,r.tasa,+r.horas.toFixed(4),+r.falta.toFixed(4)])],{4:'0.0%',5:'0.00',6:'0.00'}],
+    ['Personas',[['Nombre','Correo','Área de la persona','Cursos','Terminados','Avance promedio','Horas acumuladas','Horas por completar'],...porPersona(rows).sort((a,b)=>b.horas-a.horas).map(p=>[p.nombre,p.email,p.area,p.n,p.ok,p.avance,+p.horas.toFixed(4),+p.falta.toFixed(4)])],{5:'0.0%',6:'0.00',7:'0.00'}],
+    ['Detalle',[['Curso','Nombre','Correo','Área de la persona','Estado','Avance','Duración (h)','Horas','Inscripción','Término'],...[...rows].sort((a,b)=>cmp(a.curso,b.curso)||cmp(a.nombre,b.nombre)).map(r=>[r.curso,r.nombre,r.email,r.ch,EST[r.est],r.pct,r.dur,+r.horas.toFixed(4),fDate(r.ins),fDate(r.fin)])],{5:'0.0%',6:'0.00',7:'0.00'}],
+    ['Areas',[['Área de la persona','Personas','Inscripciones','Terminadas','Tasa de terminación','Horas','Horas por completar'],...porArea(rows).sort((a,b)=>cmp(a.area,b.area)).map(r=>[r.area,r.personas,r.n,r.ok,r.tasa,+r.horas.toFixed(4),+r.falta.toFixed(4)])],{4:'0.0%',5:'0.00',6:'0.00'}],
     ['Filtros',filtros,{}]];
   sheets.forEach(([sn,a,fmt])=>{const ws=XLSX.utils.aoa_to_sheet(a);
     ws['!cols']=a[0].map((_,i)=>({wch:Math.min(60,Math.max(12,...a.slice(0,200).map(r=>String(r[i]==null?'':r[i]).length)))}));
@@ -1560,7 +1565,7 @@ const secOf=id=>R.secciones.find(s=>s.id===id);
 function repRows(f){return ALL.filter(r=>(!f.curso||r.cid===f.curso)&&(!f.area||r.areas.includes(f.area))&&(!f.estado||(f.estado==='N'?r.est!=='T':r.est===f.estado))
   &&(!f.desde||(r.ins&&r.ins.slice(0,10)>=f.desde))&&(!f.hasta||(r.ins&&r.ins.slice(0,10)<=f.hasta)))}
 const secFil=s=>s.own?{...R.filtros,...Object.fromEntries(Object.entries(s.f).filter(([,v])=>v))}:R.filtros;
-function filDesc(f){const p=[];if(f.curso)p.push(shortC(cname(f.curso)));if(f.area)p.push('Área: '+f.area);if(f.estado)p.push(ESTF[f.estado]);
+function filDesc(f){const p=[];if(f.curso)p.push(shortC(cname(f.curso)));if(f.area)p.push('Área de la persona: '+f.area);if(f.estado)p.push(ESTF[f.estado]);
   if(f.desde||f.hasta)p.push(f.desde&&f.hasta?`Inscripción del ${fDate(f.desde)} al ${fDate(f.hasta)}`:f.desde?`Inscripción desde el ${fDate(f.desde)}`:`Inscripción hasta el ${fDate(f.hasta)}`);return p.join(' · ')}
 function periodo(rows){const f=R.filtros;if(f.desde||f.hasta)return f.desde&&f.hasta?`Del ${fDate(f.desde)} al ${fDate(f.hasta)}`:f.desde?`Desde el ${fDate(f.desde)}`:`Hasta el ${fDate(f.hasta)}`;
   const ks=rows.map(r=>r.ins).filter(Boolean).sort();if(!ks.length)return '';const a=pLab(pKey(ks[0])),b=pLab(pKey(ks[ks.length-1]));return a===b?`Inscripciones de ${a}`:`Inscripciones de ${a} a ${b}`}
@@ -1593,10 +1598,10 @@ function tableData(s,rows){const by=(arr,k,desc)=>[...arr].sort((a,b)=>cmp(a[k],
     head=['Curso','Inscritos','Terminaron','Terminación','Horas','Por completar (h)'];num=[1,2,3,4,5];
     body=list.map(c=>[cleanName(c.curso).replace(/\.$/,''),fN(c.n),fN(c.ok),fP(c.tasa),fH(c.horas),fH(c.falta)])}
   else if(s.tabla==='areas'){list=porArea(rows);list=s.orden==='area'?by(list,'area'):s.orden==='tasa'?by(list,'tasa'):by(list,'horas',1);
-    head=['Área','Personas','Inscripciones','Terminadas','Terminación','Horas'];num=[1,2,3,4,5];
+    head=['Área de la persona','Personas','Inscripciones','Terminadas','Terminación','Horas'];num=[1,2,3,4,5];
     body=list.map(a=>[a.area,fN(a.personas),fN(a.n),fN(a.ok),fP(a.tasa),fH(a.horas)])}
   else if(s.tabla==='personas'){list=porPersona(rows);list=s.orden==='nombre'?by(list,'nombre'):by(list,s.orden,1);
-    head=['Persona','Área','Cursos','Terminados','Horas','Por completar (h)'];num=[2,3,4,5];
+    head=['Persona','Área de la persona','Cursos','Terminados','Horas','Por completar (h)'];num=[2,3,4,5];
     body=list.map(p=>[p.nombre,p.area||'—',fN(p.n),fN(p.ok),fH(p.horas),fH(p.falta)])}
   else{list=rows.filter(r=>r.est!=='T');list=s.orden==='ins'?by(list,'ins'):s.orden==='nombre'?by(list,'nombre'):by(list,'falta',1);
     head=['Persona','Curso','Estado','Avance','Por completar (h)','Inscripción'];num=[3,4];
@@ -1610,7 +1615,7 @@ const optHtml=(list,v)=>list.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'se
 function filCtl(id,f,attr,inh){const cs=[...data.cursos].sort((a,b)=>col.compare(a.nombre,b.nombre)),as=[...new Set(ALL.flatMap(r=>r.areas))].sort((a,b)=>col.compare(a,b));
   const any=inh?'Igual que el informe':'Todos';
   return `<label class="fld"><span class="label">Curso</span><select id="${id}curso" ${attr}="curso"><option value="">${inh?any:'Todos los cursos'}</option>${optHtml(cs.map(c=>[c.id,shortC(c.nombre)]),f.curso)}</select></label>
-  <label class="fld"><span class="label">Área</span><select id="${id}area" ${attr}="area"><option value="">${inh?any:'Todas las áreas'}</option>${optHtml(as.map(a=>[a,a]),f.area)}</select></label>
+  <label class="fld"><span class="label">Área de la persona</span><select id="${id}area" ${attr}="area"><option value="">${inh?any:'Todas las áreas'}</option>${optHtml(as.map(a=>[a,a]),f.area)}</select></label>
   <label class="fld"><span class="label">Estado</span><select id="${id}estado" ${attr}="estado"><option value="">${any}</option>${optHtml(Object.entries(ESTF),f.estado)}</select></label>`}
 function renderInformes(){
   if(!R)loadRep();

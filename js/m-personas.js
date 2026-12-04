@@ -86,7 +86,7 @@ export default function personas(el) {
     h.onclick = ev => { if (ev.target.closest('[data-ged]')) abrirGrupo(g.id); if (ev.target.closest('[data-gmail]')) { sessionStorage.setItem('gc-correo-preset', JSON.stringify({ tipo: 'aviso', cursos: [], grupos: [g.id] })); location.hash = 'correos'; } }; } }
   const bind = (id, k) => $('#' + id)?.addEventListener('input', e => { F[k] = e.target.value; draw(); });
   bind('q', 'q'); bind('fe', 'empresa'); bind('fp', 'puesto'); bind('ft', 'tipo'); bind('fv', 'vista'); if ($('#fg')) $('#fg').addEventListener('input', e => { F.grupo = e.target.value; rerender(); });
-  $('#xls').onclick = () => xlsxDownload('Personas_' + hoy() + '.xlsx', { Personas: [['Nombre(s)', 'Apellido(s)', 'Correo', 'Empresa', 'Puesto', 'Grupo empresarial', 'Área', 'No. TIA', 'Cursos', 'Terminados', 'Cursos por inscribir', 'Grupos del portal'],
+  $('#xls').onclick = () => xlsxDownload('Personas_' + hoy() + '.xlsx', { Personas: [['Nombre(s)', 'Apellido(s)', 'Correo', 'Empresa', 'Puesto', 'Grupo empresarial', 'Área de la persona', 'No. TIA', 'Cursos', 'Terminados', 'Cursos por inscribir', 'Grupos del portal'],
     ...rows.map(x => [x.p.nombre, x.p.apellidos, x.p.email, x.p.empresa, x.p.puesto, x.p.grupo, x.p.area, x.p.tia, x.ins.length, x.ter, x.falt.map(c => c.codigo || c.nombre).join(', '), gruposDe(x.p).map(g => g.nombre).join(', ')])] });
 }
 
@@ -103,7 +103,7 @@ export function abrirPersona(id) {
       <label class="fld"><span class="label">Apellido(s)</span><input id="p-a" value="${esc(p.apellidos)}" ${dis}></label>
       <label class="fld"><span class="label">Empresa o dependencia</span><input id="p-e" list="dl-emp" value="${esc(p.empresa)}" ${dis}><datalist id="dl-emp">${empresas.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <label class="fld"><span class="label">Puesto</span><input id="p-p" list="dl-pue" value="${esc(p.puesto)}" ${dis}><datalist id="dl-pue">${puestos.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
-      <label class="fld"><span class="label">Área / departamento</span><input id="p-ar" value="${esc(p.area)}" ${dis}></label>
+      <label class="fld"><span class="label">Área de la persona</span><input id="p-ar" value="${esc(p.area)}" ${dis}></label>
       <label class="fld"><span class="label">No. de TIA</span><input id="p-t" value="${esc(p.tia)}" ${dis}></label>
       ${esAdmin() ? '<div class="actions full"><button class="btn" type="submit">Guardar</button></div>' : ''}
     </form>

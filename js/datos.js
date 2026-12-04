@@ -133,6 +133,17 @@ export async function cbCatalogo() {
   if (!data?.ok) throw new Error(data?.error || 'Coursebox no devolvió el catálogo.');
   return data;
 }
+// detalle de un curso de Coursebox (descripción, objetivos, temario) para la ficha técnica
+export async function cbCurso(id) {
+  if (DEMO) return { ok: true, id, nombre: 'Curso de demostración', horas: 2, habilidades: ['Seguridad'],
+    descripcion: '<p><b>Objetivo general del curso:</b></p><p>Capacitar al personal en el uso seguro del equipo.</p>',
+    objetivosTitulo: 'Objetivos del curso', objetivosHtml: '<ul><li>Identificar los riesgos de la operación.</li><li>Aplicar el procedimiento de seguridad.</li><li>Reportar anomalías.</li></ul>',
+    temario: [{ l: 0, t: 'Introducción' }, { l: 1, t: 'Conceptos básicos' }, { l: 0, t: 'Operación segura' }, { l: 1, t: 'Cuestionario final' }] };
+  const { data, error } = await sb.functions.invoke('coursebox-lectura', { body: { accion: 'curso', id } });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch { /* sin cuerpo */ } throw new Error(m); }
+  if (!data?.ok) throw new Error(data?.error || 'Coursebox no devolvió el curso.');
+  return data;
+}
 // demostración: el catálogo local con algunas diferencias, para ver cómo se muestra
 function demoCatalogo() {
   const cs = S.cursos.slice(0, 12).map((c, i) => ({ id: 'demo-' + i, nombre: `${c.codigo ? c.codigo + '/0 ' : ''}${c.nombre}`,
@@ -172,6 +183,8 @@ export function indexar() {
 }
 export const estadoFila = f => (f.r === 'completed' || f.p >= 0.999) ? 'T' : (f.r === 'in_progress' || f.p > 0) ? 'P' : 'S';
 export const EST = { T: 'Terminado', P: 'En progreso', S: 'Sin iniciar' };
+// etapa del flujo: el valor guardado sigue siendo 'Borrador'; en pantalla se llama "En desarrollo" para no confundirla con el estado Borrador de Coursebox
+export const flujoNombre = f => !f || f === 'Borrador' ? 'En desarrollo' : f;
 export function resumenCurso(c) {
   const f = IX.porCurso.get(c.id) || []; const t = f.filter(x => estadoFila(x) === 'T').length, p = f.filter(x => estadoFila(x) === 'P').length;
   return { inscritos: f.length, terminados: t, progreso: p, sin: f.length - t - p, filas: f };

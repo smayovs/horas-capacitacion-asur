@@ -1,6 +1,6 @@
 // Fichas técnicas: lee el PDF que exporta Coursebox, completa con valores típicos y descarga el Word oficial
 import { $, $$, esc, fN, fP, fDate, toast, table, opts, badge, areaNombre, areaDeCodigo, splitCodigo, dropHTML, dropZone, download, norm, hoy, col } from './util.js';
-import { S, store, enAlcance, puedeEditarCurso, esAdmin, cursoId, nuevoCurso, indexar, general } from './datos.js';
+import { S, store, enAlcance, puedeEditarCurso, esAdmin, cursoId, nuevoCurso, indexar, general, cbCatalogo, cbCurso } from './datos.js';
 import { rerender } from './m-inicio.js';
 import { flujoBadge } from './m-cursos.js';
 
@@ -39,20 +39,20 @@ export default function fichas(el) {
       <div class="tile ${conF.length - comp.length ? 'warn' : ''}"><span class="v">${fN(comp.length)}</span><span class="k">Fichas completas</span><span class="s">${conF.length - comp.length ? fN(conF.length - comp.length) + ' con campos por llenar' : 'Sin campos vacíos'}</span></div>
       <div class="tile ${cs.length - conF.length ? 'warn' : ''}"><span class="v">${fN(cs.length - conF.length)}</span><span class="k">Pendientes</span><span class="s">${fN(cs.filter(c => c.estado !== 'Borrador' && !S.fichas.some(f => f.id === c.id)).length)} ya publicados en Coursebox</span></div>
     </div>
-    ${puede ? `<div>${dropHTML('Subir PDF de Coursebox o fichas en Word', 'Arrastra uno o varios archivos .pdf o .docx. Cada uno se asocia a su curso por código o nombre; si no existe, se registra en borrador. Las fichas en Word se guardan directo.', '.pdf,.docx', true)}</div>` : ''}
+    ${puede ? `<div>${dropHTML('Subir PDF de Coursebox o fichas en Word', 'Arrastra uno o varios archivos .pdf o .docx. Cada uno se asocia a su curso por código o nombre; si no existe, se registra en desarrollo. Las fichas en Word se guardan directo.', '.pdf,.docx', true)}</div>` : ''}
     ${ultimo ? resumenImport() : ''}
     <div class="toolbar"><label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Código o nombre"></label>
-      <label class="fld"><span class="label">Mostrar</span><select id="fs">${opts([['', 'Todos'], ['no', 'Sin ficha'], ['inc', 'Ficha incompleta'], ['si', 'Ficha completa']])}</select></label></div>
+      <label class="fld"><span class="label">Mostrar</span><select id="fs">${opts([['', 'Todos'], ['no', 'Sin ficha'], ['mat', 'Solo en la Matriz (falta capturarla)'], ['inc', 'Ficha incompleta'], ['si', 'Ficha completa']])}</select></label></div>
     <div class="panel-s"><div id="tabla"></div></div>`;
   const draw = () => {
     const q = norm($('#q').value), f = $('#fs').value;
     const rows = cs.map(c => { const fi = S.fichas.find(x => x.id === c.id); return { c, f: fi, p: fi ? completo(fi) : -1 }; })
-      .filter(x => (!q || norm(x.c.codigo + ' ' + x.c.nombre).includes(q)) && (!f || (f === 'no' ? !x.f : f === 'si' ? x.p === 1 : x.f && x.p < 1)));
+      .filter(x => (!q || norm(x.c.codigo + ' ' + x.c.nombre).includes(q)) && (!f || (f === 'no' ? !x.f : f === 'mat' ? !x.f && x.c.fichaMatriz : f === 'si' ? x.p === 1 : x.f && x.p < 1)));
     table($('#tabla'), rows, [
       { k: 'c', l: 'Curso', v: x => x.c.codigo + ' ' + x.c.nombre, html: x => `<span class="code">${esc(x.c.codigo)}</span><a class="cname-btn" href="#fichas/${encodeURIComponent(x.c.id)}">${esc(x.c.nombre)}</a>` },
-      { k: 'a', l: 'Área', v: x => x.c.area, html: x => esc(x.c.area) },
-      { k: 'flujo', l: 'Flujo', v: x => x.c.flujo, html: x => flujoBadge(x.c.flujo) },
-      { k: 'p', l: 'Ficha', v: x => x.p, html: x => !x.f ? (x.c.fichaMatriz ? badge('En la matriz, no en el portal', 'warn') : badge('Pendiente', 'warn')) : x.p === 1 ? badge('Completa', 'ok') : `<span class="minibar" data-tip="${esc(esc('Falta: ' + faltantes(x.f).join(', ')))}" tabindex="0"><span style="width:${(x.p * 100).toFixed(0)}%"></span></span><small>${fP(x.p)}</small>` },
+      { k: 'a', l: 'Área del curso', v: x => x.c.area, html: x => esc(x.c.area) },
+      { k: 'flujo', l: 'Aprobación', v: x => x.c.flujo, html: x => flujoBadge(x.c.flujo) },
+      { k: 'p', l: 'Ficha', v: x => x.p, html: x => !x.f ? (x.c.fichaMatriz ? `<span class="badge warn" data-tip="La Matriz de Cursos dice que tiene ficha, pero aún no se captura en el portal" tabindex="0" aria-label="Solo en la Matriz: la Matriz dice que tiene ficha, pero aún no se captura en el portal">Solo en la Matriz</span>` : badge('Pendiente', 'warn')) : x.p === 1 ? badge('Completa', 'ok') : `<span class="minibar" data-tip="${esc(esc('Falta: ' + faltantes(x.f).join(', ')))}" tabindex="0" role="img" aria-label="${esc(`Ficha al ${fP(x.p)}. Falta: ${faltantes(x.f).join(', ')}`)}"><span style="width:${(x.p * 100).toFixed(0)}%"></span></span><small>${fP(x.p)}</small>` },
       { k: 'upd', l: 'Actualizada', v: x => x.f?._upd || x.f?.fecha || '', html: x => x.f ? fDate(x.f._upd || x.f.fecha) : '' },
       { k: 'd', l: '', html: x => x.f ? `<button class="btn secondary s" data-doc="${esc(x.c.id)}">Word</button>` : puede && puedeEditarCurso(x.c) ? `<a class="btn ghost s" href="#fichas/${encodeURIComponent(x.c.id)}">Crear</a>` : '' },
     ], { sort: 'p', onClick: e => { const b = e.target.closest('[data-doc]'); if (b) generarDocx(S.fichas.find(x => x.id === b.dataset.doc)); } });
@@ -196,7 +196,7 @@ function editor(el, id) {
     <div class="ficha-meter" id="meter"></div>
     <div class="ficha-wrap">
       <div class="stack-v">
-        <section class="panel-s"><div class="card-h"><h2>1. Información general</h2>${edit ? `<label class="btn ghost s">${pdf || prev ? 'Volver a leer un PDF' : 'Llenar desde PDF'}<input type="file" accept=".pdf" class="vh" id="repdf"></label>` : ''}</div>
+        <section class="panel-s"><div class="card-h"><h2>1. Información general</h2>${edit ? `<span class="actions" style="margin:0">${esAdmin() ? '<button type="button" class="btn ghost s" id="desdeCB">Llenar desde Coursebox</button>' : ''}<label class="btn ghost s">${pdf || prev ? 'Volver a leer un PDF' : 'Llenar desde PDF'}<input type="file" accept=".pdf" class="vh" id="repdf"></label></span>` : ''}</div>
           <div class="form-grid">${GENERAL.map(campo).join('')}</div>
           <p class="hint">El perfil se sugiere con los puestos a los que va dirigido el curso (Cursos → Dirigido a).</p></section>
         <section class="panel-s"><h2>2. Metodología y evaluación</h2><div class="form-grid" style="margin-top:12px">${METODO.map(campo).join('')}</div>
@@ -280,6 +280,11 @@ function editor(el, id) {
     } catch (e) { toast('No se pudo guardar: ' + e.message, true); }
   };
   $('#doc').onclick = () => { const o = leer(), fl = faltantes(o); if (fl.length && !confirm('A la ficha le falta: ' + fl.join(', ') + '. ¿Descargar el Word de todos modos?')) return; generarDocx(o); };
+  const cb = $('#desdeCB'); if (cb) cb.onclick = async () => {
+    cb.disabled = true; const t0 = cb.textContent; cb.textContent = 'Consultando Coursebox…';
+    try { const x = await extraerCoursebox(c); sessionStorage.setItem('gc-ficha-pdf-' + id, JSON.stringify(x)); rerender(); }
+    catch (er) { toast(er.message, true); cb.disabled = false; cb.textContent = t0; }
+  };
   const rp = $('#repdf'); if (rp) rp.onchange = async () => { const fl = rp.files[0]; rp.value = ''; if (!fl) return; try { const x = await extraerPDF(fl); sessionStorage.setItem('gc-ficha-pdf-' + id, JSON.stringify(x)); rerender(); } catch (er) { toast(er.message, true); } };
   // aviso al salir con cambios sin guardar
   const aqui = '#fichas/' + encodeURIComponent(id);
@@ -356,13 +361,63 @@ export async function extraerPDF(file) {
       else if (temario.length) break;
     }
   } else avisos.push('No encontré el índice (“Table of Contents”).');
+  const tem = filtrarTemario(temario);
+  return { archivo: file.name, codigo: sp.codigo, revision: sp.rev === '0' || !sp.rev ? 'Original' : sp.rev, nombre, descripcion, objetivo, objetivos, temario: tem, quitados: temario.length - tem.length, avisos };
+}
+// quita cuestionarios y actividades (palabras de Configuración); al quitar un tema se van sus subtemas y los niveles se compactan
+function filtrarTemario(temario) {
   const exc = (S.config.fichaExcluir || EXCLUIR_DEF).map(w => norm(w)).filter(Boolean);
   const quitar = x => exc.some(w => new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(norm(x.t)));
-  // al quitar un tema se quitan también sus subtemas; los niveles se compactan para que no queden huecos
   const tem = []; let corte = -1;
   for (const x of temario) { if (corte >= 0 && x.l > corte) continue; corte = -1; if (quitar(x)) { corte = x.l; continue; } tem.push({ l: x.l, t: x.t }); }
   tem.forEach((x, i) => { const max = i ? Math.min(2, tem[i - 1].l + 1) : 0; x.l = Math.min(x.l, max); });
-  return { archivo: file.name, codigo: sp.codigo, revision: sp.rev === '0' || !sp.rev ? 'Original' : sp.rev, nombre, descripcion, objetivo, objetivos, temario: tem, quitados: temario.length - tem.length, avisos };
+  return tem;
+}
+
+// ---------- ficha desde Coursebox (API): mismo formato que lo leído del PDF ----------
+const limpio = t => String(t || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+const textoHTML = h => limpio(new DOMParser().parseFromString(`<div>${h || ''}</div>`, 'text/html').body.textContent);
+// renglones de un HTML: cada párrafo, título o elemento de lista por separado
+function renglones(h) {
+  const d = new DOMParser().parseFromString(`<div>${h || ''}</div>`, 'text/html').body;
+  const bloques = [...d.querySelectorAll('li, p, h1, h2, h3, h4, h5, h6, div')].filter(e => !e.querySelector('li, p, h1, h2, h3, h4, h5, h6, div'));
+  return (bloques.length ? bloques : [d]).map(e => ({ t: limpio(e.textContent), li: e.tagName === 'LI' })).filter(x => x.t);
+}
+const ES_GEN = /^objetivo general/i, ES_ESP = /^objetivos? (espec[ií]ficos?|particulares?)/i, ES_INTRO = /^(al finalizar|al t[eé]rmino|al concluir).*:$/i;
+let catCB = null; // catálogo de Coursebox de esta sesión, para encontrar el id del curso
+export async function extraerCoursebox(c) {
+  let cbId = c.cbId;
+  if (!cbId) {
+    catCB = catCB || await cbCatalogo();
+    const x = catCB.cursos.find(y => { const sp = splitCodigo(y.nombre); return (c.codigo && sp.codigo === c.codigo.toUpperCase()) || norm(sp.nombre) === norm(c.nombre) || norm(y.nombre) === norm(c.nombre); });
+    if (!x) throw new Error(`No encontré “${c.codigo || c.nombre}” en Coursebox. Revisa que el código o el nombre coincidan.`);
+    cbId = x.id;
+  }
+  return fichaDeCoursebox(await cbCurso(cbId), c, cbId);
+}
+// convierte la respuesta de Coursebox en los mismos datos que se leen del PDF
+export function fichaDeCoursebox(d, c, cbId) {
+  const avisos = [], sp = splitCodigo(d.nombre);
+  // objetivo general: después de “Objetivo general” en la descripción o en los objetivos
+  let objetivo = '', objetivos = [];
+  for (const h of [d.descripcion, d.objetivosHtml]) {
+    if (objetivo) break;
+    const rs = renglones(h), i = rs.findIndex(r => ES_GEN.test(r.t)); if (i < 0) continue;
+    const resto = rs[i].t.replace(/^objetivo general( del curso)?\s*:?\s*/i, '');
+    const sig = []; for (const r of rs.slice(i + 1)) { if (ES_ESP.test(r.t) || r.li) break; sig.push(r.t); }
+    objetivo = limpio([resto, ...sig].join(' '));
+  }
+  // objetivos particulares: la lista de los objetivos del curso (o, si no hay lista, sus párrafos después de “Objetivos específicos”)
+  const ro = renglones(d.objetivosHtml), lis = ro.filter(r => r.li).map(r => r.t);
+  if (lis.length) objetivos = lis;
+  else { const i = ro.findIndex(r => ES_ESP.test(r.t)); objetivos = (i >= 0 ? ro.slice(i + 1) : ro.filter(r => !ES_GEN.test(r.t))).map(r => r.t); }
+  objetivos = objetivos.filter(t => !ES_INTRO.test(t) && !ES_GEN.test(t) && !ES_ESP.test(t) && t !== objetivo);
+  const descripcion = textoHTML(d.descripcion);
+  if (!objetivo) { objetivo = descripcion; avisos.push('Coursebox no trae un “Objetivo general” marcado: se propone la descripción del curso; ajústala.'); }
+  if (d.objetivosTitulo && !/objetiv/i.test(d.objetivosTitulo)) avisos.push(`En Coursebox la sección de objetivos se llama “${d.objetivosTitulo}”: revisa que sean objetivos.`);
+  const temario = filtrarTemario(d.temario || []);
+  if (!(d.temario || []).length) avisos.push('Coursebox no entregó el temario por la API: súbelo desde el PDF o captúralo.');
+  return { archivo: 'Coursebox', codigo: sp.codigo || c.codigo, revision: sp.rev && sp.rev !== '0' ? sp.rev : 'Original', nombre: sp.nombre || d.nombre, descripcion, objetivo, objetivos, temario, quitados: (d.temario || []).length - temario.length, avisos, cbId };
 }
 
 // ---------- Word con el formato oficial ----------

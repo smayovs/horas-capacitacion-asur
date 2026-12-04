@@ -18,7 +18,14 @@ const horasSub = () => { const r = location.hash.slice(1); return r.startsWith('
 function renderHoras(el) {
   el.innerHTML = DEMO
     ? `<div class="page-title"><div><h2>Horas de capacitación</h2><p class="lead">En el portal real aquí aparece la app de Horas completa (Panorama, horas por curso y por persona, Detalle, Informes y Actualizar), con la misma sesión. El modo demostración no se conecta a Supabase.</p></div><div class="actions" style="margin:0"><a class="btn" href="horas.html" target="_blank" rel="noopener">Abrir Horas en otra pestaña</a></div></div>`
-    : `<iframe class="horas-frame" id="horasFrame" src="horas.html?embed=1#${esc(horasSub())}" title="Horas de capacitación"></iframe>`;
+    : `<nav class="horas-sub" id="horasSub" aria-label="Secciones de Horas"></nav><iframe class="horas-frame" id="horasFrame" src="horas.html?embed=1#${esc(horasSub())}" title="Horas de capacitación"></iframe>`;
+  pintarHorasSub();
+}
+// barra de secciones de Horas: se ve cuando el menú lateral está comprimido (menos de 1280 px)
+function pintarHorasSub() {
+  const n = $('#horasSub'); if (!n) return; const sub = horasSub().split('?')[0];
+  n.innerHTML = HORAS.filter(h => !h[2] || esAdmin()).map(([k, l]) => `<a href="#horas/${k}" ${k === sub ? 'aria-current="page"' : ''}>${esc(l)}</a>`).join('');
+  n.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 // la app de Horas avisa cuando cambia de sección o filtros: se refleja en la dirección y en el menú
 window.addEventListener('message', e => {
@@ -58,6 +65,9 @@ function renderNav() {
   nav.innerHTML = GRUPOS.map(([g, ids]) => { const v = ids.filter(id => puedeVer(id)); return v.length ? `<div class="nav-g">${g ? `<p class="nav-gt">${g}</p>` : ''}${v.map(item).join('')}</div>` : ''; }).join('')
     + (puedeVer('config') ? `<div class="nav-g nav-end">${item('config')}</div>` : '');
   $('#topCur').textContent = nom(tab) || '';
+  if (tab === 'horas') pintarHorasSub();
+  // la sub-sección activa queda a la vista dentro del menú
+  nav.querySelector('.nav-sub [aria-current]')?.scrollIntoView({ block: 'nearest' });
 }
 function menu(abrir) {
   document.body.classList.toggle('menu-on', abrir);

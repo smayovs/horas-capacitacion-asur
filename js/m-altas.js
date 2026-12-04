@@ -1,5 +1,5 @@
 // Altas Coursebox: junta plantillas de empresas, valida y genera el CSV de importación (uno por grupo)
-import { $, $$, esc, fN, fDate, toast, opts, badge, norm, col, isEmail, toCSV, download, uid, hoy, dropHTML, dropZone, cleanNombre } from './util.js';
+import { $, $$, esc, fN, pl, fDate, toast, opts, badge, norm, col, isEmail, toCSV, download, uid, hoy, dropHTML, dropZone, cleanNombre } from './util.js';
 import { S, store, esAdmin, personaDesdeFila, nombreCompleto, general } from './datos.js';
 import { rerender } from './m-inicio.js';
 
@@ -45,7 +45,7 @@ export default async function altas(el) {
           <details class="box"><summary>Pegar desde Excel</summary>
             <p class="hint">Columnas en este orden: Nombre(s) · Apellido(s) · Correo · Puesto · Área (opcional) · Empresa (opcional).</p>
             <label class="fld"><span class="label">Empresa para las filas sin empresa</span><input id="pe-emp" list="dl-emp" placeholder="p. ej. Aeropuerto de Cancún (ASUR)"></label>
-            <textarea id="pe-txt" class="mono" style="min-height:120px" placeholder="Pega aquí las filas"></textarea>
+            <label class="fld"><span class="label">Filas copiadas de Excel</span><textarea id="pe-txt" class="mono" style="min-height:120px" placeholder="Pega aquí las filas"></textarea></label>
             <div class="actions"><button class="btn secondary s" id="pe-add">Agregar filas</button></div></details>
           <details class="box"><summary>Alta individual</summary>
             <form id="ind" class="form-grid" style="margin-top:12px">
@@ -115,18 +115,18 @@ export default async function altas(el) {
     const v = validar(lote.filas, cat), err = v.filter(x => x.err.length).length, warn = v.filter(x => !x.err.length && x.warn.length).length;
     const grupos = [...new Set(v.filter(x => !x.err.length).map(x => x.grupo || 'Por definir'))].sort(col.compare);
     const pwMal = O.pwModo === 'generica' && !pwValida(PW);
-    box.innerHTML = `<div class="page-title" style="padding:0"><div><h2>3 · Revisar y generar</h2><p class="lead">${fN(v.length)} filas · <b>${fN(v.length - err)}</b> listas · ${err ? `<span style="color:var(--bad-fg)">${fN(err)} con error (no se incluyen)</span>` : 'sin errores'}${warn ? ` · ${fN(warn)} con aviso` : ''} · Grupos: ${grupos.map(esc).join(', ') || '—'}</p></div>
+    box.innerHTML = `<div class="page-title" style="padding:0"><div><h2>3 · Revisar y generar</h2><p class="lead">${pl(v.length, 'fila', 'filas')} · <b>${fN(v.length - err)}</b> ${v.length - err === 1 ? 'lista' : 'listas'} · ${err ? `<span style="color:var(--bad-fg)">${pl(err, 'fila con error', 'filas con error')} (no se incluyen; corrígelas en la tabla)</span>` : 'sin errores'}${warn ? ` · ${fN(warn)} con aviso` : ''} · Grupos: ${grupos.map(esc).join(', ') || '—'}</p></div>
       <div class="actions" style="margin:0">${esAdmin() ? `<button class="btn" id="gen" ${pwMal || err === v.length ? 'disabled' : ''}>Descargar CSV${O.porGrupo && grupos.length > 1 ? ` (${grupos.length})` : ''}</button>` : `<button class="btn" id="sol">Enviar solicitud de alta</button>`}<button class="btn ghost" id="limpiar">Vaciar</button></div></div>
       ${pwMal ? '<p class="msg bad">La contraseña genérica no cumple los requisitos de Coursebox.</p>' : ''}
       <label class="fld" style="max-width:420px;margin-top:12px"><span class="label">Nombre del lote</span><input id="l-tit" value="${esc(lote.titulo || (lote.fuentes.join(', ').slice(0, 60) || 'Lote ' + hoy()))}"></label>
-      <div class="tw" style="margin-top:12px"><table><thead><tr><th>#</th><th>Nombre(s)</th><th>Apellido(s)</th><th>Correo</th><th>Puesto</th><th>Empresa</th><th>Grupo</th><th>Validación</th><th></th></tr></thead><tbody>
-      ${v.map((x, i) => `<tr class="${x.err.length ? 'err-row' : x.warn.length ? 'warn-row' : ''}"><td>${i + 1}</td>${['nombre', 'apellidos', 'email', 'puesto', 'empresa'].map(k => `<td><input data-i="${i}" data-k="${k}" value="${esc(x.f[k])}" ${k === 'empresa' ? 'list="dl-emp"' : k === 'puesto' ? 'list="dl-pue"' : ''} style="min-width:${k === 'email' ? 220 : 130}px"></td>`).join('')}
-        <td>${esc(x.grupo || 'Por definir')}</td><td>${x.err.length ? x.err.map(esc).join('<br>') : x.warn.length ? x.warn.map(esc).join('<br>') : '✓ Lista'}</td><td><button class="btn ghost s" data-rm="${i}" aria-label="Quitar fila">✕</button></td></tr>`).join('')}
+      <div class="tw alta-t" style="margin-top:12px"><table><thead><tr><th>#</th><th>Validación</th><th>Nombre(s)</th><th>Apellido(s)</th><th>Correo</th><th>Puesto</th><th>Empresa</th><th>Grupo</th><th><span class="vh">Quitar</span></th></tr></thead><tbody>
+      ${v.map((x, i) => `<tr class="${x.err.length ? 'err-row' : x.warn.length ? 'warn-row' : ''}"><td>${i + 1}</td><td id="val-${i}" class="val ${x.err.length ? 'bad' : x.warn.length ? 'warn' : 'ok'}">${x.err.length ? x.err.map(esc).join('<br>') : x.warn.length ? x.warn.map(esc).join('<br>') : 'Lista'}</td>${['nombre', 'apellidos', 'email', 'puesto', 'empresa'].map(k => `<td><input data-i="${i}" data-k="${k}" value="${esc(x.f[k])}" ${k === 'empresa' ? 'list="dl-emp"' : k === 'puesto' ? 'list="dl-pue"' : ''} aria-label="${{ nombre: 'Nombre(s)', apellidos: 'Apellido(s)', email: 'Correo', puesto: 'Puesto', empresa: 'Empresa' }[k]} de la fila ${i + 1}" ${x.err.length || x.warn.length ? `aria-describedby="val-${i}"` : ''} ${x.err.length ? 'aria-invalid="true"' : ''} style="min-width:${k === 'email' ? 220 : 130}px"></td>`).join('')}
+        <td>${esc(x.grupo || 'Por definir')}</td><td><button class="btn ghost s" data-rm="${i}" aria-label="Quitar la fila ${i + 1}">✕</button></td></tr>`).join('')}
       </tbody></table></div>`;
     box.oninput = e => { const i = e.target.dataset.i; if (i == null) { if (e.target.id === 'l-tit') lote.titulo = e.target.value; return; } lote.filas[+i][e.target.dataset.k] = e.target.value; clearTimeout(drawLote.t); drawLote.t = setTimeout(() => { const f = document.activeElement; const sel = f?.dataset?.i != null ? `[data-i="${f.dataset.i}"][data-k="${f.dataset.k}"]` : null; drawLote().then(() => { if (sel) { const n = $(sel); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } }); }, 700); };
     box.onclick = async e => {
-      const rm = e.target.closest('[data-rm]'); if (rm) { lote.filas.splice(+rm.dataset.rm, 1); drawLote(); return; }
-      if (e.target.closest('#limpiar')) { lote = null; drawLote(); return; }
+      const rm = e.target.closest('[data-rm]'); if (rm) { const i = +rm.dataset.rm, [f] = lote.filas.splice(i, 1); drawLote(); toast('Fila quitada.', false, { label: 'Deshacer', fn: () => { lote.filas.splice(i, 0, f); drawLote(); } }); return; }
+      if (e.target.closest('#limpiar')) { const antes = lote; lote = null; drawLote(); toast(`Lote vaciado (${pl(antes.filas.length, 'fila', 'filas')}).`, false, { label: 'Deshacer', fn: () => { lote = antes; drawLote(); } }); return; }
       if (e.target.closest('#gen')) await generar(v.filter(x => !x.err.length));
       if (e.target.closest('#sol')) await guardarLote('Solicitado', v.filter(x => !x.err.length));
     };

@@ -70,9 +70,11 @@ export function xlsxDownload(name, sheets) { // sheets: {Nombre: [[...],[...]]}
 }
 
 // ---------- avisos ----------
-export function toast(t, bad) {
-  const el = $('#toast'); el.textContent = t; el.className = 'toast show' + (bad ? ' bad' : '');
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.className = 'toast', 4500);
+// accion opcional: { label: 'Deshacer', fn } muestra un botón dentro del aviso (y lo deja más tiempo)
+export function toast(t, bad, accion) {
+  const el = $('#toast'); el.textContent = t; el.className = 'toast show' + (bad ? ' bad' : '') + (accion ? ' act' : '');
+  if (accion) { const b = document.createElement('button'); b.type = 'button'; b.textContent = accion.label; b.onclick = () => { el.className = 'toast'; accion.fn(); }; el.append(' ', b); }
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.className = 'toast', accion ? 8000 : 4500);
 }
 
 // ---------- panel lateral ----------
@@ -129,7 +131,7 @@ export function dropZone(el, accept, onFiles) {
   el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('over'); onFiles([...e.dataTransfer.files]); });
   inp.addEventListener('change', () => { onFiles([...inp.files]); inp.value = ''; });
 }
-export const dropHTML = (titulo, detalle, accept, multiple) => `<label class="drop"><strong>${esc(titulo)}</strong><span>${esc(detalle)}</span><input type="file" accept="${accept}" ${multiple ? 'multiple' : ''} class="vh"></label>`;
+export const dropHTML = (titulo, detalle, accept, multiple) => `<label class="drop"><svg class="drop-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><strong>${esc(titulo)}</strong><span>${esc(detalle)}</span><span class="drop-btn" aria-hidden="true">${multiple ? 'Elegir archivos' : 'Elegir archivo'}</span><input type="file" accept="${accept}" ${multiple ? 'multiple' : ''} class="vh"></label>`;
 
 export const badge = (t, tone) => `<span class="badge ${tone || ''}">${esc(t)}</span>`;
 export const opts = (list, sel) => list.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(sel ?? '') ? 'selected' : ''}>${esc(l)}</option>`; }).join('');

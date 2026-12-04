@@ -3,13 +3,13 @@ import { $, $$, esc, fN, fDate, toast, dropHTML, dropZone, readText, download, h
 import { S, DEMO, store, general, GENERAL_DEF, indexar, parseReporte } from './datos.js';
 import { rerender, importarMatriz, importarUsuarios } from './m-inicio.js';
 import { DEFAULTS as FICHA_DEF, EXCLUIR_DEF } from './m-fichas.js';
-import { CORREO_DEF, CONTACTOS_DEF } from './m-correos.js';
+import { CORREO_DEF, CONTACTOS_DEF, legible } from './m-correos.js';
 import usuarios, { permisosUI } from './m-usuarios.js';
 
 export const SECCIONES = [
   ['fuentes', 'Fuentes de datos', 'Matriz, usuarios y reporte de Coursebox'],
   ['general', 'General', 'Nombre de la gerencia, plataforma y grupo ASUR'],
-  ['catalogo', 'Áreas y puestos', 'Áreas de los cursos y a quién van dirigidos'],
+  ['catalogo', 'Áreas y grupos de puestos', 'Áreas de los cursos y grupos de puestos a los que van dirigidos'],
   ['fichas', 'Fichas técnicas', 'Valores por defecto y temario'],
   ['correos', 'Correos', 'Logos, colores, pie y contactos'],
   ['usuarios', 'Usuarios', 'Quién entra al portal'],
@@ -41,10 +41,10 @@ function fuentes(el) {
         ${dropHTML('Matriz de Cursos (.xlsx)', 'Estado, tipo, duración y puestos a los que va dirigido cada curso. Conserva el flujo de aprobación y las notas de cada curso.', '.xlsx,.xls')}</div>
       <div class="fuente"><div class="f-top"><h3>Usuarios de Coursebox</h3><span class="badge ${S.personas.length ? 'ok' : 'warn'}">${S.personas.length ? fN(S.personas.length) + ' personas' : 'Vacío'}</span></div>
         <p class="hint">${meta('usuarios', S.personas.length)}</p>
-        ${dropHTML('Exporte de usuarios (.csv)', 'Firstname, Lastname, Email, Empresa o Dependencia, Puesto. Si vienen vacíos, se conservan empresa y puesto ya capturados.', '.csv')}</div>
-      <div class="fuente"><div class="f-top"><h3>Reporte all-courses</h3><span class="badge ${S.reporte ? 'ok' : 'warn'}">${S.reporte ? fN((S.reporte.cursos || []).length) + ' cursos' : 'Sin publicar'}</span></div>
+        ${dropHTML('Lista de usuarios de Coursebox (.csv)', 'Firstname, Lastname, Email, Empresa o Dependencia, Puesto. Si vienen vacíos, se conservan empresa y puesto ya capturados.', '.csv')}</div>
+      <div class="fuente"><div class="f-top"><h3>Avance de los cursos</h3><span class="badge ${S.reporte ? 'ok' : 'warn'}">${S.reporte ? fN((S.reporte.cursos || []).length) + ' cursos' : 'Sin publicar'}</span></div>
         <p class="hint">${S.reporte ? 'Datos al ' + fDate(S.reporte.fecha || S.reporte.generado) : 'Aún no hay reporte'}</p>
-        ${DEMO ? dropHTML('Reporte all-courses (.csv)', 'Solo en demostración. En el portal real lo publica Horas.', '.csv') : `<p class="msg">Lo publica el módulo de Horas: ve a <a href="#horas">Horas</a> → Actualizar y sube el reporte de Coursebox. Inscritos y avance de todo el portal salen de ahí.</p>`}</div>
+        ${DEMO ? dropHTML('Reporte de avance de Coursebox (.csv)', 'El reporte “all-courses”. Solo en demostración: en el portal real lo publica Horas.', '.csv') : `<p class="msg">Lo publica el módulo de Horas: ve a <a href="#horas">Horas</a> → Actualizar y sube el reporte de Coursebox. Inscritos y avance de todo el portal salen de ahí.</p>`}</div>
     </div>`;
   const d = el.querySelectorAll('.drop');
   dropZone(d[0], '.xlsx', fs => importarMatriz(fs[0]));
@@ -78,15 +78,15 @@ function catalogo(el) {
   el.innerHTML = `${head('Áreas de los cursos', 'El área se toma del código del curso (CUN-<b>OPS</b>-1). El área responsable aparece en la ficha técnica.')}
     <div class="tw"><table class="edit-t"><thead><tr><th>Código</th><th>Nombre</th><th>Área responsable (ficha técnica)</th><th class="num">Cursos</th><th></th></tr></thead><tbody id="ta"></tbody></table></div>
     <div class="actions"><button class="btn secondary s" id="add-a">Agregar área</button><button class="btn" id="save-a">Guardar áreas</button></div>
-    <div class="sec">${head('Áreas y puestos destinatarios', 'Son las columnas de la Matriz de Cursos: cada área agrupa puestos. Aquí eliges a quién puede ir dirigido un curso. Al volver a cargar la Matriz se actualizan sus áreas y puestos; los que agregues aquí se conservan.', '<button class="btn secondary" id="add-g">Agregar área</button>')}
+    <div class="sec">${head('Grupos de puestos destinatarios', 'Son las columnas de la Matriz de Cursos: cada grupo reúne puestos. Aquí eliges a quién puede ir dirigido un curso. Al volver a cargar la Matriz se actualizan sus grupos y puestos; los que agregues aquí se conservan.', '<button class="btn secondary" id="add-g">Agregar grupo de puestos</button>')}
       <div id="tg" class="grp-cards"></div>
       <div class="actions"><button class="btn" id="save-p">Guardar puestos</button></div></div>`;
-  const drawA = () => { $('#ta', el).innerHTML = areas.map((a, i) => `<tr data-i="${i}"><td><input data-f="codigo" value="${esc(a.codigo)}" size="6" maxlength="6" aria-label="Código"></td><td><input data-f="nombre" value="${esc(a.nombre)}" aria-label="Nombre"></td><td><input data-f="responsable" value="${esc(a.responsable || '')}" placeholder="p. ej. Gerencia de ${esc(a.nombre)}" aria-label="Área responsable"></td><td class="num">${fN(enUso(a.codigo))}</td><td><button class="linkbtn" data-del-a="${i}" aria-label="Quitar ${esc(a.codigo)}" ${enUso(a.codigo) ? 'disabled title="Tiene cursos"' : ''}>Quitar</button></td></tr>`).join(''); };
+  const drawA = () => { $('#ta', el).innerHTML = areas.map((a, i) => `<tr data-i="${i}"><td><input data-f="codigo" value="${esc(a.codigo)}" size="6" maxlength="6" aria-label="Código"></td><td><input data-f="nombre" value="${esc(a.nombre)}" aria-label="Nombre"></td><td><input data-f="responsable" value="${esc(a.responsable || '')}" placeholder="Sin capturar" aria-label="Área responsable de ${esc(a.codigo || 'esta área')}"></td><td class="num">${fN(enUso(a.codigo))}</td><td><button class="linkbtn" data-del-a="${i}" aria-label="Quitar ${esc(a.codigo)}" ${enUso(a.codigo) ? 'disabled title="Tiene cursos"' : ''}>Quitar</button></td></tr>`).join(''); };
   const grupos = () => [...new Set(P.map(p => p.grupo))];
   const drawP = () => {
-    $('#tg', el).innerHTML = grupos().map(g => `<div class="grp-card" data-g="${esc(g)}"><div class="gc-head"><input class="gc-name" data-ren="${esc(g)}" value="${esc(g)}" aria-label="Nombre del área" placeholder="Nombre del área"><button class="linkbtn" data-del-g="${esc(g)}">Quitar área</button></div>
+    $('#tg', el).innerHTML = grupos().map(g => `<div class="grp-card" data-g="${esc(g)}"><div class="gc-head"><input class="gc-name" data-ren="${esc(g)}" value="${esc(g)}" aria-label="Nombre del grupo de puestos" placeholder="Nombre del grupo"><button class="linkbtn" data-del-g="${esc(g)}">Quitar grupo</button></div>
       <div class="tags">${P.filter(p => p.grupo === g).map(p => `<span class="tag">${esc(p.puesto)}${usoPuesto(p.puesto) ? ` <small class="muted">· ${usoPuesto(p.puesto)}</small>` : ''} <button class="linkbtn" data-del-p="${esc(p.puesto)}" aria-label="Quitar ${esc(p.puesto)}">✕</button></span>`).join('') || '<span class="hint">Sin puestos</span>'}</div>
-      <form class="pw-row" data-addp="${esc(g)}"><label class="fld"><span class="vh">Nuevo puesto</span><input placeholder="Agregar puesto…"></label><button class="btn secondary s">Agregar</button></form></div>`).join('') || '<p class="empty">Sin áreas. Carga la Matriz de Cursos o agrega un área.</p>';
+      <form class="pw-row" data-addp="${esc(g)}"><label class="fld"><span class="vh">Nuevo puesto</span><input placeholder="Agregar puesto…"></label><button class="btn secondary s">Agregar</button></form></div>`).join('') || '<p class="empty">Sin grupos de puestos. Carga la Matriz de Cursos o agrega un grupo.</p>';
   };
   drawA(); drawP();
   el.addEventListener('input', e => { const tr = e.target.closest('tr[data-i]'); if (tr && e.target.dataset.f) areas[+tr.dataset.i][e.target.dataset.f] = e.target.dataset.f === 'codigo' ? e.target.value.toUpperCase().trim() : e.target.value; });
@@ -100,14 +100,14 @@ function catalogo(el) {
   el.addEventListener('click', async e => {
     const t = e.target;
     if (t.closest('#add-a')) { areas.push({ codigo: '', nombre: '', responsable: '' }); drawA(); $$('#ta tr:last-child input', el)[0].focus(); }
-    else if (t.dataset.delA != null) { areas.splice(+t.dataset.delA, 1); drawA(); }
+    else if (t.dataset.delA != null) { const i = +t.dataset.delA, [a] = areas.splice(i, 1); drawA(); toast(`Área ${a.codigo || ''} quitada. Pulsa Guardar áreas para confirmarlo.`, false, { label: 'Deshacer', fn: () => { areas.splice(i, 0, a); drawA(); } }); }
     else if (t.closest('#save-a')) {
       const ok = areas.filter(a => a.codigo && a.nombre); if (new Set(ok.map(a => a.codigo)).size !== ok.length) return toast('Hay códigos de área repetidos.', true);
       if (await guardar('areas', ok, 'Áreas guardadas.')) { setAreas(ok); areas = ok; drawA(); }
     }
-    else if (t.closest('#add-g')) { let n = 'Nueva área', k = 2; while (grupos().includes(n)) n = 'Nueva área ' + k++; P.push({ grupo: n, puesto: '' }); drawP(); el.querySelector(`[data-ren="${CSS.escape(n)}"]`).select(); }
-    else if (t.dataset.delG != null) { const g = t.dataset.delG, n = P.filter(p => p.grupo === g && p.puesto).length; if (n && !confirm(`¿Quitar el área “${g}” y sus ${n} puestos? Los cursos que ya los tengan los conservan como “otros destinatarios”.`)) return; P = P.filter(p => p.grupo !== g); drawP(); }
-    else if (t.dataset.delP != null) { P = P.filter(p => p.puesto !== t.dataset.delP); drawP(); }
+    else if (t.closest('#add-g')) { let n = 'Nuevo grupo', k = 2; while (grupos().includes(n)) n = 'Nuevo grupo ' + k++; P.push({ grupo: n, puesto: '' }); drawP(); el.querySelector(`[data-ren="${CSS.escape(n)}"]`).select(); }
+    else if (t.dataset.delG != null) { const g = t.dataset.delG, n = P.filter(p => p.grupo === g && p.puesto).length; if (n && !confirm(`¿Quitar el grupo “${g}” y sus ${n} puestos? Los cursos que ya los tengan los conservan como “otros destinatarios”.`)) return; const antes = P.map(p => ({ ...p })); P = P.filter(p => p.grupo !== g); drawP(); toast(`Grupo “${g}” quitado. Pulsa Guardar puestos para confirmarlo.`, false, { label: 'Deshacer', fn: () => { P = antes; drawP(); } }); }
+    else if (t.dataset.delP != null) { const antes = P.map(p => ({ ...p })), q = t.dataset.delP; P = P.filter(p => p.puesto !== q); drawP(); toast(`Puesto “${q}” quitado. Pulsa Guardar puestos para confirmarlo.`, false, { label: 'Deshacer', fn: () => { P = antes; drawP(); } }); }
     else if (t.closest('#save-p')) { if (await guardar('puestos', P.filter(p => p.puesto), 'Puestos guardados.')) P = S.config.puestos.map(p => ({ ...p })); }
   });
 }
@@ -136,7 +136,7 @@ function correosUI(el) {
     <div class="sec"><h3>Logos del encabezado</h3><p class="hint">Van sobre el fondo del encabezado: usa versiones en blanco (PNG con fondo transparente), de izquierda a derecha.</p>
       <div class="logos" id="lg"></div>
       <div class="actions"><label class="btn secondary s">Agregar logo<input type="file" accept="image/png,image/jpeg,image/gif" class="vh" id="up"></label><button class="btn ghost s" id="lg-def">Usar logos originales</button></div></div>
-    <div class="sec"><h3>Colores</h3><div class="form-grid">${COL.map(([k, l]) => `<label class="fld"><span class="label">${l}</span><span class="color-row"><input type="color" data-c="${k}" value="${esc(c[k])}"><input data-ct="${k}" value="${esc(c[k])}" size="8" aria-label="${l} (hexadecimal)"></span></label>`).join('')}</div></div>
+    <div class="sec"><h3>Colores</h3><div class="form-grid">${COL.map(([k, l]) => `<label class="fld"><span class="label">${l}</span><span class="color-row"><input type="color" data-c="${k}" value="${esc(c[k])}"><input data-ct="${k}" value="${esc(c[k])}" size="8" aria-label="${l} (hexadecimal)"></span></label>`).join('')}</div><p class="hint" id="cnote" aria-live="polite"></p></div>
     <div class="sec"><h3>Pie del correo</h3><label class="fld"><span class="vh">Pie</span><input id="pie" value="${esc(c.pie)}" placeholder="${esc(general().gerencia + ' · ' + general().aeropuerto)}"></label><p class="hint">Vacío = gerencia y aeropuerto de la sección General.</p></div>
     <div class="sec"><h3>Contactos para dudas</h3><p class="hint">Aparecen en el recuadro “¿Dudas o problemas de acceso?”. Uno por renglón: Nombre · correo.</p>
       <textarea id="ctc" style="min-height:80px" aria-label="Contactos para dudas, uno por renglón: Nombre · correo">${esc(contactos.map(x => `${x.nombre} · ${x.email}`).join('\n'))}</textarea></div>
@@ -145,8 +145,10 @@ function correosUI(el) {
   const pv = () => {
     const col = k => $(`[data-ct="${k}"]`, el).value;
     $('#pv', el).innerHTML = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="background:${esc(col('navy'))};padding:20px 32px 28px"><table role="presentation" width="100%"><tr>${logos.map((l, i) => `<td align="${i === 0 ? 'left' : 'right'}" style="vertical-align:middle"><img src="${esc(l.src)}" alt="${esc(l.alt)}" height="${+l.alto || 32}" style="height:${+l.alto || 32}px;width:auto"></td>`).join('')}</tr></table><div style="height:24px"></div><p style="margin:0 0 10px;font:bold 12px/1.4 Arial,sans-serif;letter-spacing:3px;text-transform:uppercase;color:${esc(col('tealL'))}">Nuevos cursos</p><p style="margin:0;font:bold 28px/1.2 Arial,sans-serif;color:#fff">Nuevo curso disponible.</p></td></tr>
-      <tr><td style="padding:20px 32px"><span style="display:inline-block;background:${esc(col('teal'))};color:#fff;padding:10px 20px;font:bold 14px Arial,sans-serif">Ingresa a la plataforma →</span></td></tr>
+      <tr><td style="padding:20px 32px"><span style="display:inline-block;background:${esc(legible(col('teal'), col('bg')))};color:#fff;padding:10px 20px;font:bold 14px Arial,sans-serif">Ingresa a la plataforma →</span></td></tr>
       <tr><td style="background:${esc(col('navy'))};padding:14px 32px;font:12px/1.5 Arial,sans-serif;color:${esc(col('tealL'))}">${esc($('#pie', el).value || general().gerencia + ' · ' + general().aeropuerto)}</td></tr></table>`;
+    const t = col('teal'), tl = legible(t, col('bg'));
+    $('#cnote', el).textContent = tl.toLowerCase() !== t.toLowerCase() ? `El color de acento no se lee bien sobre blanco; en los correos se usa una versión más oscura (${tl}) para el botón, los títulos y los enlaces.` : '';
   };
   const drawL = () => { $('#lg', el).innerHTML = logos.map((l, i) => `<div class="logo-it"><div class="logo-bg" style="background:${esc($('[data-ct="navy"]', el).value)}"><img src="${esc(l.src)}" alt="${esc(l.alt)}" style="height:${+l.alto || 32}px"></div>
       <label class="fld"><span class="label">Alto (px)</span><input type="number" min="16" max="80" data-alto="${i}" value="${+l.alto || 32}"></label>
