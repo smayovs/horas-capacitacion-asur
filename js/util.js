@@ -62,6 +62,17 @@ export function download(name, data, type = 'application/octet-stream') {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+// carga una librería externa una sola vez, con su huella de integridad
+const cargados = new Map();
+export function cargarScript(src, integrity) {
+  if (!cargados.has(src)) cargados.set(src, new Promise((ok, mal) => {
+    const s = document.createElement('script'); s.src = src; s.integrity = integrity; s.crossOrigin = 'anonymous';
+    s.onload = ok; s.onerror = () => { cargados.delete(src); mal(new Error('No se pudo cargar ' + src.split('/').pop())); }; document.head.appendChild(s);
+  }));
+  return cargados.get(src);
+}
+// ExcelJS: Excel con formato (colores, bordes, celdas combinadas)
+export const cargarExcelJS = () => cargarScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js', 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz');
 export function xlsxDownload(name, sheets) { // sheets: {Nombre: [[...],[...]]}
   if (!window.XLSX) return toast('No se cargó el componente de Excel.', true);
   const wb = XLSX.utils.book_new();

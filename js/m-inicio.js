@@ -150,7 +150,9 @@ export async function importarMatriz(file) {
     if (hi < 0) throw new Error('No encontré la columna “Cursos” en la primera hoja.');
     const h = aoa[hi].map(v => String(v ?? '').trim()), g = (aoa[hi - 1] || []).map(v => String(v ?? '').trim());
     const iC = h.indexOf('Cursos'), iT = h.indexOf('Tipo'), iE = h.indexOf('Estado'), iD = h.findIndex(x => /^Duraci/.test(x)), iF = h.findIndex(x => /^Ficha/.test(x));
-    const first = Math.max(iC, iT, iE, iD, iF) + 1;
+    // columnas informativas de la matriz que descarga el portal: no son puestos
+    const INFO = /^(en coursebox|etapa de aprobaci|inscritos|terminados)/i;
+    const first = Math.max(iC, iT, iE, iD, iF, ...h.map((x, j) => INFO.test(x) ? j : -1)) + 1;
     const puestos = []; let grupo = '';
     for (let j = first; j < h.length; j++) { if (g[j]) grupo = g[j]; if (h[j]) puestos.push({ grupo, puesto: h[j], j }); }
     const existentes = new Map(S.cursos.map(c => [c.id, c])); const nuevos = []; let n = 0, upd = 0;

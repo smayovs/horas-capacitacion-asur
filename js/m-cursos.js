@@ -1,5 +1,5 @@
 // Cursos (catálogo) y Aprobación (flujo del procedimiento de aprobación y publicación)
-import { $, $$, esc, fN, fH, pl, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, areaNombre, areaDeCodigo, splitCodigo, xlsxDownload, norm, col, hoy } from './util.js';
+import { $, $$, esc, fN, fH, pl, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, areaNombre, areaDeCodigo, splitCodigo, xlsxDownload, norm, col, hoy, cargarExcelJS, download } from './util.js';
 import { S, store, esAdmin, enAlcance, puedeEditarCurso, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, estadoFila, EST, nombreCompleto, cbCatalogo, flujoNombre, planeado } from './datos.js';
 import { rerender } from './m-inicio.js';
 
@@ -371,13 +371,70 @@ export function aprobacion(el) {
   $('#xreg').onclick = () => xlsxDownload('Registro_aprobaciones.xlsx', { Registro: [['Fecha', 'Código', 'Curso', 'Área', 'Acción', 'Comentario', 'Por', ...CHECKLIST.map(x => x[0])], ...reg.map(h => [fDate(h.fecha), h.curso.codigo, h.curso.nombre, h.curso.area, h.accion, h.comentario || '', h.nombre || h.por, ...(h.checklist || []).map(v => v ? 'Sí' : 'No')])] });
 }
 
-function exportarMatriz() {
+// ---------- Matriz de Cursos con formato (se puede volver a cargar en Configuración › Fuentes de datos) ----------
+const ARGB = h => 'FF' + h.replace('#', '').toUpperCase();
+const GRUPO_COL = ['#d6e8f7', '#d4f0ee', '#fdebc8', '#e6dcf5', '#dcefd6', '#f9d9d4', '#e1e6ec'];
+async function exportarMatriz() {
+  const btn = $('#xls'); if (btn) btn.disabled = true;
+  try { await cargarExcelJS(); } catch (e) { toast(e.message + '. Se descarga sin formato.', true); if (btn) btn.disabled = false; return exportarSimple(); }
+  const puestos = S.config.puestos || [];
+  const cs = S.cursos.filter(c => enAlcance(c.area)).sort((a, b) => planeado(a) - planeado(b) || col.compare(a.codigo + a.nombre, b.codigo + b.nombre));
+  const INFO = [['Cursos', 62], ['Tipo', 14], ['Estado', 13], ['En Coursebox', 13], ['Etapa de aprobación', 16], ['Duración (Hrs)', 10], ['Ficha Técnica', 9], ['Inscritos', 10], ['Terminados', 11]];
+  const nI = INFO.length, nT = nI + puestos.length;
+  const wb = new ExcelJS.Workbook(); wb.creator = 'Portal de Gestión de Capacitación'; wb.created = new Date();
+  const ws = wb.addWorksheet('Matriz', { views: [{ state: 'frozen', xSplit: 1, ySplit: 4 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
+  ws.columns = [...INFO.map(([, w]) => ({ width: w })), ...puestos.map(() => ({ width: 5.5 }))];
+  const NAVY = ARGB('#02305e'), AZUL = ARGB('#02458d'), LINEA = { style: 'thin', color: { argb: ARGB('#c9d3df') } };
+  const borde = { top: LINEA, left: LINEA, bottom: LINEA, right: LINEA };
+  const relleno = h => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: h.length === 8 ? h : ARGB(h) } });
+  // 1-2: título
+  ws.mergeCells(1, 1, 1, nT); ws.mergeCells(2, 1, 2, nT);
+  Object.assign(ws.getCell(1, 1), { value: 'Matriz de Cursos · Gestión de Capacitación GOLA Cancún', font: { bold: true, size: 15, color: { argb: 'FFFFFFFF' } }, fill: relleno(NAVY), alignment: { vertical: 'middle', indent: 1 } });
+  const nPl = cs.filter(planeado).length;
+  Object.assign(ws.getCell(2, 1), { value: `Generada el ${new Date().toLocaleDateString('es-MX', { dateStyle: 'long' })} · ${cs.length - nPl} cursos en Coursebox y ${nPl} planeados · X = el curso va dirigido a ese puesto`, font: { italic: true, size: 10, color: { argb: ARGB('#d2e2f4') } }, fill: relleno(AZUL), alignment: { vertical: 'middle', indent: 1 } });
+  ws.getRow(1).height = 30; ws.getRow(2).height = 20;
+  // 3: grupos de puestos (combinados) · 4: encabezados
+  const colorG = new Map(); [...new Set(puestos.map(p => p.grupo))].forEach((g, i) => colorG.set(g, GRUPO_COL[i % GRUPO_COL.length]));
+  ws.mergeCells(3, 1, 3, nI); Object.assign(ws.getCell(3, 1), { value: 'Datos del curso', font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: relleno(AZUL), alignment: { horizontal: 'center', vertical: 'middle' } });
+  for (let j = 0; j < puestos.length;) {
+    let k = j; while (k + 1 < puestos.length && puestos[k + 1].grupo === puestos[j].grupo) k++;
+    if (k > j) ws.mergeCells(3, nI + 1 + j, 3, nI + 1 + k);
+    Object.assign(ws.getCell(3, nI + 1 + j), { value: puestos[j].grupo || 'Sin grupo', font: { bold: true, size: 9, color: { argb: NAVY } }, fill: relleno(colorG.get(puestos[j].grupo)), alignment: { horizontal: 'center', vertical: 'middle', wrapText: true }, border: borde });
+    j = k + 1;
+  }
+  ws.getRow(3).height = 32;
+  const h = ws.getRow(4); h.height = 150;
+  INFO.forEach(([t], i) => Object.assign(h.getCell(i + 1), { value: t, font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: relleno(NAVY), alignment: { horizontal: 'center', vertical: 'middle', wrapText: true }, border: borde }));
+  puestos.forEach((p, i) => Object.assign(h.getCell(nI + 1 + i), { value: p.puesto, font: { bold: true, size: 9, color: { argb: NAVY } }, fill: relleno(colorG.get(p.grupo)), alignment: { horizontal: 'center', vertical: 'bottom', textRotation: 90, wrapText: true }, border: borde }));
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: nT } };
+  // datos
+  const EST = { 'Público': '#d9f2e6', 'Restringido': '#dbe8fb', 'Borrador': '#eceff3' };
+  cs.forEach((c, i) => {
+    const r = resumenCurso(c), pl0 = planeado(c), fila = ws.getRow(5 + i);
+    fila.values = [`${c.codigo} ${c.nombre}`.trim(), c.tipo || '', c.estado || '', pl0 ? 'Planeado' : 'Sí', flujoNombre(c.flujo), c.duracion ?? '', tieneFicha(c) ? 'Si' : 'No', pl0 ? '' : r.inscritos, pl0 ? '' : r.terminados, ...puestos.map(p => (c.puestos || []).includes(p.puesto) ? 'X' : '')];
+    const banda = i % 2 ? '#f6f8fb' : '#ffffff';
+    for (let k = 1; k <= nT; k++) {
+      const cel = fila.getCell(k); cel.border = borde; cel.font = { size: 10, color: { argb: ARGB('#1f2a37') } };
+      cel.alignment = { vertical: 'middle', horizontal: k === 1 ? 'left' : 'center', wrapText: k === 1 };
+      cel.fill = relleno(banda);
+    }
+    fila.getCell(3).fill = relleno(EST[c.estado] || banda);
+    if (pl0) { fila.getCell(4).fill = relleno('#fdebc8'); fila.getCell(4).font = { size: 10, bold: true, color: { argb: ARGB('#7a4a00') } }; }
+    fila.getCell(7).font = { size: 10, bold: true, color: { argb: ARGB(tieneFicha(c) ? '#00695f' : '#9a5b00') } };
+    puestos.forEach((p, j) => { if ((c.puestos || []).includes(p.puesto)) { const cel = fila.getCell(nI + 1 + j); cel.fill = relleno(colorG.get(p.grupo)); cel.font = { size: 10, bold: true, color: { argb: NAVY } }; } });
+  });
+  const buf = await wb.xlsx.writeBuffer();
+  download('Matriz_de_Cursos_' + hoy() + '.xlsx', buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  if (btn) btn.disabled = false;
+}
+// respaldo sin formato, por si no carga ExcelJS
+function exportarSimple() {
   const puestos = S.config.puestos || [];
   const cs = S.cursos.filter(c => enAlcance(c.area)).sort((a, b) => col.compare(a.codigo + a.nombre, b.codigo + b.nombre));
   xlsxDownload('Matriz_de_Cursos_' + hoy() + '.xlsx', { Matriz: [
-    ['', '', '', '', '', '', '', '', ...puestos.map(p => p.grupo)],
-    ['Cursos', 'Tipo', 'Estado', 'Etapa de aprobación', 'Duración (Hrs)', 'Ficha Técnica', 'Inscritos', 'Terminados', ...puestos.map(p => p.puesto)],
-    ...cs.map(c => { const r = resumenCurso(c); return [`${c.codigo} ${c.nombre}`.trim(), c.tipo, c.estado, flujoNombre(c.flujo), c.duracion ?? '', tieneFicha(c) ? 'Si' : 'No', r.inscritos, r.terminados, ...puestos.map(p => (c.puestos || []).includes(p.puesto) ? 'X' : '')]; })] });
+    ['', '', '', '', '', '', '', '', '', ...puestos.map(p => p.grupo)],
+    ['Cursos', 'Tipo', 'Estado', 'En Coursebox', 'Etapa de aprobación', 'Duración (Hrs)', 'Ficha Técnica', 'Inscritos', 'Terminados', ...puestos.map(p => p.puesto)],
+    ...cs.map(c => { const r = resumenCurso(c); return [`${c.codigo} ${c.nombre}`.trim(), c.tipo, c.estado, planeado(c) ? 'Planeado' : 'Sí', flujoNombre(c.flujo), c.duracion ?? '', tieneFicha(c) ? 'Si' : 'No', r.inscritos, r.terminados, ...puestos.map(p => (c.puestos || []).includes(p.puesto) ? 'X' : '')]; })] });
 }
 
 // ---------- comparar el catálogo con Coursebox (API, solo lectura en Coursebox; los cambios se guardan solo en el portal) ----------
