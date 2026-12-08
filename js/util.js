@@ -5,7 +5,8 @@ export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '
 export const col = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
 export const fN = n => (+n || 0).toLocaleString('es-MX');
 export const fH = n => (+n || 0).toLocaleString('es-MX', { maximumFractionDigits: 1 });
-export const fP = p => Math.round((p || 0) * 100) + '%';
+// mismo formato que Horas: un decimal cuando hace falta (23,5 %)
+export const fP = p => ((p || 0) * 100).toLocaleString('es-MX', { maximumFractionDigits: 1 }) + '%';
 export const pl = (n, a, b) => `${fN(n)} ${n === 1 ? a : b}`;
 export const fDate = iso => { if (!iso) return ''; const [d] = String(iso).split('T'); const [y, m, dd] = d.split('-'); return dd ? `${dd}/${m}/${y}` : iso; };
 export const hoy = () => new Date().toISOString().slice(0, 10);
@@ -27,7 +28,7 @@ export function splitCodigo(s) {
 }
 export const areaDeCodigo = c => { const m = /^[A-Z]{3,4}-([A-Z]{2,4})-/.exec(c || ''); return m ? m[1] : ''; };
 // áreas por código de curso; la Configuración puede renombrarlas o agregar otras (setAreas)
-export const AREAS_DEF = { OPS: 'Operaciones Lado Aire', OLT: 'Operaciones Lado Tierra', SEC: 'Seguridad', SEI: 'CREI (SEI)', MTO: 'Mantenimiento', SMS: 'SMS', HBS: 'HBS', CAL: 'Calidad', RH: 'Recursos Humanos', RRHH: 'Recursos Humanos', FBO: 'FBO', GEN: 'General ASUR' };
+export const AREAS_DEF = { OPS: 'Operaciones Lado Aire', OLT: 'Operaciones Lado Tierra', SEC: 'Seguridad', SEI: 'CREI', MTO: 'Mantenimiento', SMS: 'SMS', HBS: 'HBS', CAL: 'Calidad', RH: 'Recursos Humanos', RRHH: 'Recursos Humanos', FBO: 'FBO', GEN: 'Grupo ASUR' };
 export const AREAS = { ...AREAS_DEF };
 export function setAreas(list) { Object.keys(AREAS).forEach(k => delete AREAS[k]); Object.assign(AREAS, AREAS_DEF); (list || []).forEach(a => { if (a.codigo) AREAS[a.codigo] = a.nombre || a.codigo; }); }
 export const areaNombre = a => AREAS[a] || a || 'Sin área';
@@ -82,6 +83,13 @@ export function xlsxDownload(name, sheets) { // sheets: {Nombre: [[...],[...]]}
 
 // ---------- avisos ----------
 // accion opcional: { label: 'Deshacer', fn } muestra un botón dentro del aviso (y lo deja más tiempo)
+// confirmación en línea para acciones destructivas: el primer clic arma el botón, el segundo confirma; se desarma a los 5 s
+export function armar(btn, texto) {
+  if (btn.classList.contains('armed')) { clearTimeout(btn._armT); return true; }
+  const orig = btn.textContent; btn.classList.add('armed'); btn.textContent = texto;
+  btn._armT = setTimeout(() => { btn.classList.remove('armed'); btn.textContent = orig; }, 5000);
+  return false;
+}
 export function toast(t, bad, accion) {
   const el = $('#toast'); el.textContent = t; el.className = 'toast show' + (bad ? ' bad' : '') + (accion ? ' act' : '');
   if (accion) { const b = document.createElement('button'); b.type = 'button'; b.textContent = accion.label; b.onclick = () => { el.className = 'toast'; accion.fn(); }; el.append(' ', b); }
@@ -98,7 +106,7 @@ export function openDrawer(title, sub, html, onReady, opt = {}) {
   $('#dr-title').textContent = title; $('#dr-sub').innerHTML = sub || '';
   const b0 = $('#dr-body'), b = b0.cloneNode(false); b0.replaceWith(b); // cuerpo limpio, sin escuchas de la vez anterior
   b.innerHTML = html;
-  $('#scrim').classList.add('on'); $('#drawer').classList.add('on'); $('#drawer').setAttribute('aria-hidden', 'false'); $('#drawer').setAttribute('aria-modal', 'true');
+  $('#scrim').classList.add('on'); $('#drawer').classList.add('on'); $('#drawer').inert = false; $('#drawer').setAttribute('aria-hidden', 'false'); $('#drawer').setAttribute('aria-modal', 'true');
   FONDO().forEach(e => e.inert = true);
   $('#dr-title').focus();
   if (onReady) onReady(b);
@@ -106,7 +114,7 @@ export function openDrawer(title, sub, html, onReady, opt = {}) {
 export function closeDrawer(forzar = false) {
   if (!$('#drawer').classList.contains('on')) return true;
   if (!forzar && drGuard && !drGuard()) return false;
-  $('#scrim').classList.remove('on'); $('#drawer').classList.remove('on'); $('#drawer').setAttribute('aria-hidden', 'true');
+  $('#scrim').classList.remove('on'); $('#drawer').classList.remove('on'); $('#drawer').inert = true; $('#drawer').setAttribute('aria-hidden', 'true');
   FONDO().forEach(e => e.inert = false);
   const cb = drClose; drGuard = drClose = null; if (cb) cb();
   if (drFrom && drFrom.isConnected) drFrom.focus();

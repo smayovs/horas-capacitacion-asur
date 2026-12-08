@@ -1,6 +1,6 @@
 // Portal de Gestión de Capacitación: arranque, acceso, menú por perfil y rutas
 import { $, esc, toast, closeDrawer } from './util.js';
-import { S, DEMO, DOMAIN, MODULOS, ROLES, puedeVer, esAdmin, initSupabase, cargarTodo, store } from './datos.js';
+import { S, DEMO, DOMAIN, MODULOS, ROLES, puedeVer, esAdmin, initSupabase, cargarTodo, store, enAlcance, planeado } from './datos.js';
 import inicio, { sincronizarUsuariosCB } from './m-inicio.js';
 import { cursos, aprobacion, vincularCoursebox } from './m-cursos.js';
 import fichas from './m-fichas.js';
@@ -15,7 +15,7 @@ const VISTAS = { inicio, cursos, aprobacion, fichas, personas, grupos, altas, co
 let sb = null, tab = 'inicio', gateMode = 'login';
 
 // ---------- Horas: la app de Horas va en un iframe y se maneja desde el menú del portal ----------
-const HORAS = [['panorama', 'Panorama'], ['cursos', 'Horas por curso'], ['personas', 'Horas por persona'], ['detalle', 'Detalle'], ['informes', 'Informes'], ['actualizar', 'Actualizar', 'admin']];
+const HORAS = [['panorama', 'Panorama'], ['cursos', 'Horas por curso'], ['personas', 'Horas por persona'], ['detalle', 'Detalle'], ['informes', 'Informes'], ['actualizar', 'Subir reporte', 'admin']];
 const horasSub = () => { const r = location.hash.slice(1); return r.startsWith('horas/') ? r.slice(6) : 'panorama'; }; // "detalle?q=…"
 function renderHoras(el) {
   el.innerHTML = DEMO
@@ -53,8 +53,10 @@ const ICO = {
 const GRUPOS = [['', ['inicio']], ['Catálogo', ['cursos', 'aprobacion', 'fichas']], ['Participantes', ['personas', 'grupos', 'altas']], ['Comunicación', ['correos']], ['Seguimiento', ['horas']]];
 const NOMBRE = { grupos: 'Grupos', fichas: 'Fichas técnicas', altas: 'Altas en Coursebox', horas: 'Horas de capacitación', ayuda: 'Ayuda' };
 const nom = id => NOMBRE[id] || (MODULOS.find(m => m[0] === id) || [])[1];
-function pendientesAprob() { // cursos esperando una acción en el flujo
-  return S.cursos.filter(c => c.flujo === 'En revisión' || c.flujo === 'Aprobado').length;
+// cursos que esperan una acción de quien entró, con el mismo filtro que la página Aprobación (sus áreas, sin planeados)
+function pendientesAprob() {
+  const toca = { admin: ['En revisión', 'Aprobado'], gerente: ['En revisión'], experto: ['Devuelto'] }[S.me?.rol] || [];
+  return S.cursos.filter(c => toca.includes(c.flujo) && enAlcance(c.area) && !planeado(c)).length;
 }
 function renderNav() {
   const nav = $('#tabs'); if (!S.me) { nav.innerHTML = ''; return; }

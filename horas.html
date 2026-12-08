@@ -348,6 +348,8 @@ td input.dur-in{width:96px;text-align:right;padding:6px 8px;min-height:36px}
 .si .meta{font-size:.8125rem;color:var(--ink-2);display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px}
 .dur{display:flex;flex-direction:column;gap:4px}
 .dur input{width:110px}
+.dur-cat{font:600 1rem/1.4 var(--body);font-variant-numeric:tabular-nums;color:var(--ink)}
+.dur-src{font-size:.75rem;color:var(--muted)}
 .row-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px;align-items:center}
 .drop-miss{margin-top:16px;align-items:flex-start}
 .steps-pub{list-style:none;counter-reset:st;margin:24px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -841,7 +843,7 @@ main{flex:1 0 auto;width:100%}
         <label class="fld"><span class="label">Repite la contraseña</span><input type="password" id="cPw2" autocomplete="new-password" minlength="8" required aria-describedby="codeErr"></label>
         <div><button class="btn taxi" type="submit" id="codeBtn">Activar y entrar</button></div>
         <p class="gate-err" id="codeErr" role="alert"></p>
-        <p class="gate-hint">El código te lo da un administrador desde la pestaña Usuarios y vale 7 días. Sirve también para cambiar una contraseña olvidada.</p>
+        <p class="gate-hint">El código te lo da un administrador desde el portal (Configuración › Usuarios) y vale 7 días. Sirve también para cambiar una contraseña olvidada.</p>
       </form>
       <div class="gate-msg" id="gateMsg" hidden role="status"></div>
     </div>
@@ -852,7 +854,7 @@ main{flex:1 0 auto;width:100%}
     <label class="fld f-curso"><span class="label">Curso</span><select id="f-curso"></select></label>
     <button class="btn secondary f-more" type="button" data-act="more-f" aria-expanded="false" aria-controls="filters">Más filtros</button>
     <label class="fld f-adv"><span class="label">Área de la persona</span><select id="f-area"></select></label>
-    <label class="fld f-adv"><span class="label">Estado</span><select id="f-estado"><option value="">Todos</option><option value="T">Terminado</option><option value="P">En progreso</option><option value="S">Sin iniciar</option><option value="N">Pendiente (sin terminar)</option></select></label>
+    <label class="fld f-adv"><span class="label">Estado</span><select id="f-estado"><option value="">Todos</option><option value="T">Terminado</option><option value="P">En progreso</option><option value="S">Sin iniciar</option><option value="N">Sin terminar (en progreso o sin iniciar)</option></select></label>
     <label class="fld f-adv"><span class="label">Inscripción desde</span><input type="date" id="f-desde"></label>
     <label class="fld f-adv"><span class="label">Inscripción hasta</span><input type="date" id="f-hasta"></label>
   </section>
@@ -905,10 +907,10 @@ main{flex:1 0 auto;width:100%}
   </section>
 
   <section class="pane" id="p-actualizar" hidden>
-    <div class="page-title"><h2>Actualizar datos</h2><p class="lead">Importa el reporte de Coursebox, revisa las duraciones y publícalo para tus compañeros.</p></div>
+    <div class="page-title"><h2>Subir reporte de avance</h2><p class="lead">Importa el reporte de Coursebox, revísalo y publícalo para tus compañeros.</p></div>
     <div class="panel-s">
       <h3>Importar el reporte de Coursebox</h3>
-      <p class="lead">Descarga en Coursebox el reporte de todos los cursos (all-courses_report) y súbelo aquí. Reemplaza los datos de cada curso con lo que trae el reporte; las duraciones que ya capturaste se conservan.</p>
+      <p class="lead">Descarga en Coursebox el reporte de todos los cursos (all-courses_report) y súbelo aquí. Reemplaza los datos de cada curso con lo que trae el reporte; la duración de cada curso se toma del catálogo del portal (Cursos).</p>
       <label class="drop" id="drop">
         <input type="file" id="file" accept=".csv,text/csv">
         <strong>Elige el CSV o arrástralo aquí</strong>
@@ -920,12 +922,6 @@ main{flex:1 0 auto;width:100%}
       <h3>Publicar para tus compañeros</h3>
       <p class="lead" id="pub-lead"></p>
       <div class="row-actions"><button class="btn" type="button" data-act="publish" id="pubBtn">Publicar</button><p class="step-msg" id="pub-msg" role="status"></p></div>
-    </div>
-    <div class="panel-s flat" id="old-card" hidden>
-      <h3>Traer los datos del sitio anterior</h3>
-      <p class="lead">Si ya habías publicado con la contraseña compartida, escríbela para recuperar ese reporte con sus duraciones. Después pulsa Publicar.</p>
-      <form class="pub" id="oldForm"><label class="fld"><span class="label">Contraseña anterior</span><input type="password" id="oldPw" autocomplete="off" required></label><button class="btn secondary" type="submit">Recuperar</button></form>
-      <p class="step-msg" id="old-msg" role="status"></p>
     </div>
     <div class="panel-s flat">
       <h3>Borrador en este navegador</h3>
@@ -959,7 +955,7 @@ main{flex:1 0 auto;width:100%}
   <div class="in foot-in">
     <svg class="logo" viewBox="0 0 566.6 100" role="img" aria-label="Aeropuerto Internacional de Cancún · GOLA"><use href="#logo"/></svg>
     <span class="foot-meta" id="foot-src"></span>
-    <a href="#actualizar" id="adminLink" class="foot-meta" hidden>Actualizar datos</a>
+    <a href="#actualizar" id="adminLink" class="foot-meta" hidden>Subir reporte de avance</a>
   </div>
 </footer>
 
@@ -989,10 +985,10 @@ const pl=(n,a,b)=>`${fN(n)} ${n===1?a:b}`;
 const d1=n=>n.toLocaleString('es-MX',{maximumFractionDigits:1});
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const col=new Intl.Collator('es',{sensitivity:'base',numeric:true});
-const TABS=[['panorama','Panorama'],['cursos','Horas por curso'],['personas','Horas por persona'],['detalle','Detalle'],['informes','Informes'],['actualizar','Actualizar'],['usuarios','Usuarios']];
+const TABS=[['panorama','Panorama'],['cursos','Horas por curso'],['personas','Horas por persona'],['detalle','Detalle'],['informes','Informes'],['actualizar','Subir reporte']]; // los usuarios se administran en el portal: Configuración › Usuarios
 const ADMIN_TABS=['actualizar','usuarios'];
 const EST={T:'Terminado',P:'En progreso',S:'Sin iniciar'};
-const ESTF={T:'Terminado',P:'En progreso',S:'Sin iniciar',N:'Pendiente'};
+const ESTF={T:'Terminado',P:'En progreso',S:'Sin iniciar',N:'Sin terminar'};
 // Supabase: la clave publicable es pública por diseño; los permisos los aplica la base de datos (ver supabase/esquema.sql)
 const SB_URL='https://aepiqogklpqkfjicwqlx.supabase.co',SB_KEY='sb_publishable_OFn3e7Hc6i7_1m0j7KVPIA_EA9cEIY6';
 const OLD_URL='datos.enc.json',LS_DRAFT='asur-horas-v3-borrador',DOMAIN='@asur.com.mx';
@@ -1090,6 +1086,14 @@ const splitCurso=n=>{const m=/^(\S+?)(?:\/\d+)\s+(.+)$/.exec(n);return m?{code:m
 const cursoLabel=n=>{const s=splitCurso(n);return s.code?`${s.code} ${s.name}`:s.name};
 const cursoCell=n=>{const s=splitCurso(n);return `${s.code?`<span class="code">${esc(s.code)}</span>`:''}<span class="cname">${esc(s.name)}</span>`};
 const cname=id=>(data.cursos.find(c=>c.id===id)||{}).nombre||'';
+/* duración: la del catálogo del portal (Cursos) manda; Horas solo la captura para cursos que no están en el catálogo */
+let CAT=null;
+const normN=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9ñ ]+/g,' ').replace(/\s+/g,' ').trim();
+async function cargarCatalogo(){try{const {data:rows,error}=await sb.from('gc_cursos').select('datos');if(error)throw error;
+  CAT={cod:new Map(),nom:new Map()};(rows||[]).forEach(({datos:c})=>{if(!c||c.duracion==null||c.duracion===''||isNaN(+c.duracion))return;if(c.codigo)CAT.cod.set(String(c.codigo).toUpperCase(),+c.duracion);CAT.nom.set(normN(c.nombre),+c.duracion)})}catch(e){CAT=null}}
+function durCatalogo(nombre){if(!CAT)return null;const s=splitCurso(nombre);let v;
+  if(s.code&&!/-X+$/i.test(s.code))v=CAT.cod.get(s.code.toUpperCase());if(v==null)v=CAT.nom.get(normN(s.name));if(v==null)v=CAT.nom.get(normN(nombre));return v==null?null:v}
+function aplicarCatalogo(d){if(!d||!CAT)return;d.cursos.forEach(c=>{const v=durCatalogo(c.nombre);if(v!=null){c.duracion=v;c.durCat=true}else delete c.durCat})}
 function pKey(iso){return iso.slice(0,7)}
 function pLab(k){const [y,m]=k.split('-');return MES[+m-1]+' '+y}
 function fDate(iso){if(!iso)return '';const [d]=iso.split('T');const [y,m,dd]=d.split('-');return `${dd}/${m}/${y}`}
@@ -1186,7 +1190,7 @@ function fillFilters(){
 }
 function renderCtx(rows){const pers=new Set(rows.map(r=>(r.email||r.nombre).toLowerCase())).size,ls=fLabels();
   $('#ctx-sum').innerHTML=`<b>${fH(sum(rows,r=>r.horas))} h</b><span>${fN(rows.length)} inscripciones · ${fN(pers)} personas</span>`;
-  $('#chips').innerHTML=ls.map(([k,l])=>`<button class="chip" data-act="rm-f" data-k="${k}" aria-label="Quitar filtro ${esc(l)}">${esc(l)}${X_ICON}</button>`).join('')+(ls.length>1?'<button class="btn ghost s" data-act="clear-f">Limpiar todo</button>':'');
+  $('#chips').innerHTML=ls.map(([k,l])=>`<button class="chip" data-act="rm-f" data-k="${k}" aria-label="Quitar filtro ${esc(l)}">${esc(l)}${X_ICON}</button>`).join('')+(ls.length>1?'<button class="btn ghost s" data-act="clear-f">Limpiar filtros</button>':'');
   const adv=['area','estado','desde','hasta'].filter(k=>F[k]).length;$('.f-more').textContent=adv?`Más filtros (${adv})`:'Más filtros';
   $('#btnXlsx').disabled=!rows.length}
 function renderPane(){
@@ -1218,7 +1222,7 @@ function openDrill(key,from){const s=drills[key];if(!s)return;if(s.sort==='falta
   const d=$('#drawer'),sc=$('#scrim');d.hidden=sc.hidden=false;requestAnimationFrame(()=>{d.classList.add('on');sc.classList.add('on')});
   document.body.style.overflow='hidden';['main','.top','.foot'].forEach(x=>{const el=$(x);if(el)el.inert=true});$('#dr-title').focus({preventScroll:true})}
 function renderDrawer(){const s=drCur;if(!s)return;const pre=s.mode==='curso'?cursoBody(s.course,s.rows):'';
-  const cols=s.mode==='per'?[{k:'nombre',l:'Persona',v:r=>r.nombre,c:'first',h:r=>person(r)},{k:'horas',l:'Horas',n:1,v:r=>r.horas,h:r=>hrs(r.horas),c:'big'},{k:'falta',l:'Por completar',n:1,v:r=>r.falta,f:r=>fH(r.falta)},{k:'ok',l:'Terminados',n:1,v:r=>r.ok,f:r=>`${fN(r.ok)} de ${fN(r.n)}`},{k:'avance',l:'Avance',n:1,v:r=>r.avance,h:r=>pctCell(r.avance)}]
+  const cols=s.mode==='per'?[{k:'nombre',l:'Persona',v:r=>r.nombre,c:'first',h:r=>person(r)},{k:'horas',l:'Horas',n:1,v:r=>r.horas,h:r=>hrs(r.horas),c:'big'},{k:'falta',l:'Por completar',n:1,v:r=>r.falta,f:r=>fH(r.falta)},{k:'ok',l:'Terminadas',n:1,v:r=>r.ok,f:r=>`${fN(r.ok)} de ${fN(r.n)}`},{k:'avance',l:'Avance',n:1,v:r=>r.avance,h:r=>pctCell(r.avance)}]
     :[{k:'nombre',l:'Persona',v:r=>r.nombre,c:'first',h:r=>person(r)},{k:'horas',l:'Horas',n:1,v:r=>r.horas,h:r=>hrs(r.horas),c:'big'},{k:'curso',l:'Curso',v:r=>r.curso,h:r=>cursoCell(r.curso)},{k:'est',l:'Estado',v:r=>r.est,h:r=>estBadge(r.est)},{k:'pct',l:'Avance',n:1,v:r=>r.pct,h:r=>pctCell(r.pct)},
       s.extra==='dias'?{k:'dias',l:'Días',n:1,v:r=>diasEntre(r.ins,r.fin)??-1,f:r=>{const d=diasEntre(r.ins,r.fin);return d==null?'—':d1(d)}}:{k:'ins',l:'Inscripción',date:1,v:r=>r.ins,f:r=>fDate(r.ins)}];
   if(s.mode==='curso')cols.splice(2,1);
@@ -1227,7 +1231,7 @@ function renderDrawer(){const s=drCur;if(!s)return;const pre=s.mode==='curso'?cu
 function closeDrill(){const d=$('#drawer'),sc=$('#scrim');if(d.hidden)return;['main','.top','.foot'].forEach(x=>{const el=$(x);if(el)el.inert=false});d.classList.remove('on');sc.classList.remove('on');document.body.style.overflow='';
   setTimeout(()=>{d.hidden=sc.hidden=true},280);drCur=null;if(drFrom&&drFrom.isConnected)drFrom.focus({preventScroll:true})}
 function drillXlsx(){const s=drCur;if(!s||!window.XLSX)return;const wb=XLSX.utils.book_new();
-  const a=s.mode==='per'?[['Nombre','Correo','Área de la persona','Cursos','Terminados','Avance promedio','Horas','Horas por completar'],...s.rows.map(p=>[p.nombre,p.email,p.area,p.n,p.ok,p.avance,+p.horas.toFixed(4),+p.falta.toFixed(4)])]
+  const a=s.mode==='per'?[['Nombre','Correo','Área de la persona','Inscripciones','Terminadas','Avance promedio','Horas','Horas por completar'],...s.rows.map(p=>[p.nombre,p.email,p.area,p.n,p.ok,p.avance,+p.horas.toFixed(4),+p.falta.toFixed(4)])]
     :[['Curso','Nombre','Correo','Área de la persona','Estado','Avance','Horas','Inscripción','Término'],...s.rows.map(r=>[r.curso,r.nombre,r.email,r.ch,EST[r.est],r.pct,+r.horas.toFixed(4),fDate(r.ins),fDate(r.fin)])];
   const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map(()=>({wch:24}));XLSX.utils.book_append_sheet(wb,ws,'Detalle');
   saveFile(`${s.title.replace(/[^\wáéíóúñÁÉÍÓÚÑ ]+/g,'').trim().replace(/\s+/g,'_').slice(0,60)}_${stamp()}.xlsx`,new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})]))}
@@ -1338,7 +1342,7 @@ function renderCursos(rows){
       dr('cur'+c.id,{title:sp.name,code:sp.code,mode:'curso',course:cur,rows:rs,fil:{curso:c.id}});
       return `<article class="ccard"><button class="ccard-main" data-drill="cur${c.id}"><span class="code">${esc(sp.code)}</span><span class="cname">${esc(sp.name)}</span></button>
         ${c.n?miniStack(g,c.n,'cs'+c.id):'<p class="note">Sin inscripciones con estos filtros.</p>'}
-        <dl class="cstats"><div><dt>Inscritos</dt><dd>${fN(c.n)}</dd></div><div><dt>Terminaron</dt><dd>${fN(c.ok)}<small>${fP(c.tasa)}</small></dd></div><div><dt>Horas</dt><dd class="hrs">${fH(c.horas)}</dd></div><div><dt>Duración</dt><dd>${admin?`<span class="dur-wrap"><input class="dur-in" type="number" min="0" step="0.25" inputmode="decimal" value="${c.dur||''}" placeholder="—" data-cid="${c.id}" aria-label="Duración en horas de ${esc(c.curso)}"><span aria-hidden="true">h</span></span>`:(c.dur?`${fH(c.dur)} h`:'<span class="muted">Sin capturar</span>')}</dd></div></dl></article>`}).join('')+'</div>'}
+        <dl class="cstats"><div><dt>Inscritos</dt><dd>${fN(c.n)}</dd></div><div><dt>Terminados</dt><dd>${fN(c.ok)}<small>${fP(c.tasa)}</small></dd></div><div><dt>Horas</dt><dd class="hrs">${fH(c.horas)}</dd></div><div><dt>Duración</dt><dd>${admin?`<span class="dur-wrap"><input class="dur-in" type="number" min="0" step="0.25" inputmode="decimal" value="${c.dur||''}" placeholder="—" data-cid="${c.id}" aria-label="Duración en horas de ${esc(c.curso)}"><span aria-hidden="true">h</span></span>`:(c.dur?`${fH(c.dur)} h`:'<span class="muted">Sin capturar</span>')}</dd></div></dl></article>`}).join('')+'</div>'}
 function cursoBody(c,rows){
   const rs=rows.map(r=>r.src),n=rs.length,g={T:[],P:[],S:[]};rows.forEach(r=>g[r.est].push(r));
   const done=g.T,ds=done.map(r=>diasEntre(r.ins,r.fin)).filter(x=>x!=null);
@@ -1375,7 +1379,7 @@ function renderPersonas(rows){
 function renderDetalle(rows){
   const all=ALL.length?filtered('estado'):[],cnt={T:0,P:0,S:0};all.forEach(r=>cnt[r.est]++);
   const segBtn=(v,l,n)=>`<button class="segc${F.estado===v?' on':''}" data-act="set-estado" data-k="${v}" aria-pressed="${F.estado===v}">${l}<b>${fN(n)}</b></button>`;
-  const head=`<div class="segctl" role="group" aria-label="Filtrar por estado">${segBtn('','Todos',all.length)}${segBtn('T','Terminado',cnt.T)}${segBtn('P','En progreso',cnt.P)}${segBtn('S','Sin iniciar',cnt.S)}${segBtn('N','Pendiente',cnt.P+cnt.S)}</div>`;
+  const head=`<div class="segctl" role="group" aria-label="Filtrar por estado">${segBtn('','Todos',all.length)}${segBtn('T','Terminado',cnt.T)}${segBtn('P','En progreso',cnt.P)}${segBtn('S','Sin iniciar',cnt.S)}${segBtn('N','Sin terminar',cnt.P+cnt.S)}</div>`;
   if(!rows.length){$('#t-detalle').innerHTML=head+noMatch();return}
   const cols=[{k:'nombre',l:'Persona',v:r=>r.nombre,c:'first',h:r=>person(r)},{k:'horas',l:'Horas',n:1,v:r=>r.horas,h:r=>hrs(r.horas),c:'big'},
     {k:'curso',l:'Curso',v:r=>r.curso,c:'wrap',h:r=>cursoCell(r.curso)},{k:'est',l:'Estado',v:r=>r.est,h:r=>estBadge(r.est)},
@@ -1387,7 +1391,6 @@ function renderAdmin(){
   renderStage();
   $('#pub-lead').textContent=!data?'Primero importa un reporte.':isDraft()?'Tienes cambios sin publicar. Al publicar, tus compañeros verán esta versión de inmediato.':`Lo que ves ya está publicado${pubData&&pubData._por?` (por ${pubData._por})`:''}. Vuelve aquí cuando importes un reporte nuevo o cambies duraciones.`;
   $('#pubBtn').disabled=!data||!isDraft();
-  $('#old-card').hidden=!!pubData;
   const dr=loadDraft();$('#draft-lead').textContent=dr?`Hay un borrador guardado (${dr.cursos.length} cursos, ${fDate(dr.generado)}). Solo existe en este navegador hasta que lo publiques.`:'No hay borrador guardado en este navegador.';
   $('#rmDraft').disabled=!dr;
 }
@@ -1396,9 +1399,9 @@ function renderStage(){
   if(stage.error){box.innerHTML=`<div class="si err"><div><div class="nm">${esc(stage.archivo)}</div><div class="meta"><span class="badge bad">No se pudo leer</span>${esc(stage.error)}</div></div></div>`;return}
   const cur=new Map((data?data.cursos:[]).map(c=>[c.id,c])),ids=new Set(stage.cursos.map(c=>c.id));
   const faltan=data?data.cursos.filter(c=>!ids.has(c.id)):[];
-  box.innerHTML=`<p class="lead stage-lead">${esc(stage.archivo)} · ${stage.cursos.length} cursos · ${fN(sum(stage.cursos,c=>c.filas.length))} inscripciones. Revisa la duración en horas de cada curso.</p><div class="stage">`+
+  box.innerHTML=`<p class="lead stage-lead">${esc(stage.archivo)} · ${stage.cursos.length} cursos · ${fN(sum(stage.cursos,c=>c.filas.length))} inscripciones. La duración sale del catálogo del portal (Cursos); solo se captura aquí la de los cursos que no están en él.</p><div class="stage">`+
     stage.cursos.map((c,i)=>{const ex=cur.get(c.id);return `<div class="si"><div><div class="nm">${cursoCell(c.nombre)}</div><div class="meta"><span>${fN(c.filas.length)} inscritos</span><span>${c.metodo==='Completion'?'por terminación':'por calificación'}</span><span class="badge ${ex?'':'ok'}">${ex?'Se actualiza':'Curso nuevo'}</span></div></div>
-      <label class="dur"><span class="label">Duración (h)</span><input type="number" min="0" step="0.25" inputmode="decimal" data-i="${i}" value="${c.duracion??''}" placeholder="ej. 2"></label></div>`}).join('')+'</div>'+
+      ${c.durCat?`<div class="dur"><span class="label">Duración (h)</span><span class="dur-cat">${d1(+c.duracion)} h</span><span class="dur-src">del catálogo del portal</span></div>`:`<label class="dur"><span class="label">Duración (h)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-i="${i}" value="${c.duracion??''}" placeholder="ej. 2"><span class="dur-src">No está en el catálogo</span></label>`}</div>`}).join('')+'</div>'+
     (faltan.length?`<label class="check drop-miss"><input type="checkbox" id="rmMissing"> Quitar ${faltan.length} ${faltan.length===1?'curso que ya no viene':'cursos que ya no vienen'} en el reporte: ${esc(faltan.map(c=>c.nombre).join(' · '))}</label>`:'')+
     `<div class="row-actions"><button class="btn" data-act="apply" id="btnApply">Aplicar reporte</button><button class="btn ghost" data-act="clear-stage">Cancelar</button><span class="lead" id="stageNote" style="margin:0"></span></div>`;
   upStage()}
@@ -1407,7 +1410,7 @@ function upStage(){const b=$('#btnApply');if(!b)return;const miss=stage.cursos.f
 async function addFile(f){
   if(!f)return;
   try{const cs=parseReporte(await f.text()),cur=new Map((data?data.cursos:[]).map(c=>[c.id,c]));
-    cs.forEach(c=>{const ex=cur.get(c.id);c.duracion=ex&&ex.duracion!==''?ex.duracion:''});
+    cs.forEach(c=>{const ex=cur.get(c.id),v=durCatalogo(c.nombre);if(v!=null){c.duracion=v;c.durCat=true}else c.duracion=ex&&ex.duracion!==''?ex.duracion:''});
     stage={archivo:f.name,cursos:cs}}
   catch(e){stage={archivo:f.name,error:e.message}}
   renderStage()}
@@ -1449,9 +1452,10 @@ async function afterAuth(session){
   const {data:row,error:e2}=await sb.from('reporte').select('datos,generado,actualizado_por').eq('id',1).maybeSingle();
   if(e2)toast('No se pudo cargar el reporte: '+e2.message,true);
   pubData=row?{...row.datos,_por:row.actualizado_por}:null;
+  await cargarCatalogo();aplicarCatalogo(pubData);
   const dr=admin?loadDraft():null;
   data=dr&&(!pubData||dr.generado>pubData.generado)?dr:(pubData?JSON.parse(JSON.stringify(pubData)):null);
-  locked=false;gateMode='login';buildRows();
+  aplicarCatalogo(data);locked=false;gateMode='login';buildRows();
   if(!visibleTabs().some(x=>x[0]===tab))tab='panorama';render()}
 
 /* ---------- usuarios ---------- */
@@ -1506,8 +1510,8 @@ function doXlsx(){
   const rows=filtered();if(!rows.length)return;const wb=XLSX.utils.book_new();
   const filtros=[['Filtro','Valor'],['Curso',F.curso?cname(F.curso):'Todos'],['Área de la persona',F.area||'Todas'],['Estado',F.estado?ESTF[F.estado]:'Todos'],['Inscripción desde',F.desde||'—'],['Inscripción hasta',F.hasta||'—'],['Búsqueda',F.q||'—'],[],['Fuente',data.reporte||''],['Datos al',fDate(data.fecha||data.generado)],['Descargado',fDate(new Date().toISOString())]];
   const sheets=[
-    ['Cursos',[['Curso','Inscritos','Terminaron','Tasa de terminación','Avance promedio','Días promedio para terminar','Duración (h)','Horas','Horas por completar'],...porCurso(filtered('curso')).filter(r=>!F.curso||r.id===F.curso).sort((a,b)=>cmp(a.curso,b.curso)).map(r=>[r.curso,r.n,r.ok,r.tasa,r.avance,r.dprom==null?'':+r.dprom.toFixed(1),r.dur,+r.horas.toFixed(4),+r.falta.toFixed(4)])],{3:'0.0%',4:'0.0%',7:'0.00',8:'0.00'}],
-    ['Personas',[['Nombre','Correo','Área de la persona','Cursos','Terminados','Avance promedio','Horas acumuladas','Horas por completar'],...porPersona(rows).sort((a,b)=>b.horas-a.horas).map(p=>[p.nombre,p.email,p.area,p.n,p.ok,p.avance,+p.horas.toFixed(4),+p.falta.toFixed(4)])],{5:'0.0%',6:'0.00',7:'0.00'}],
+    ['Cursos',[['Curso','Inscritos','Terminados','Tasa de terminación','Avance promedio','Días promedio para terminar','Duración (h)','Horas','Horas por completar'],...porCurso(filtered('curso')).filter(r=>!F.curso||r.id===F.curso).sort((a,b)=>cmp(a.curso,b.curso)).map(r=>[r.curso,r.n,r.ok,r.tasa,r.avance,r.dprom==null?'':+r.dprom.toFixed(1),r.dur,+r.horas.toFixed(4),+r.falta.toFixed(4)])],{3:'0.0%',4:'0.0%',7:'0.00',8:'0.00'}],
+    ['Personas',[['Nombre','Correo','Área de la persona','Inscripciones','Terminadas','Avance promedio','Horas acumuladas','Horas por completar'],...porPersona(rows).sort((a,b)=>b.horas-a.horas).map(p=>[p.nombre,p.email,p.area,p.n,p.ok,p.avance,+p.horas.toFixed(4),+p.falta.toFixed(4)])],{5:'0.0%',6:'0.00',7:'0.00'}],
     ['Detalle',[['Curso','Nombre','Correo','Área de la persona','Estado','Avance','Duración (h)','Horas','Inscripción','Término'],...[...rows].sort((a,b)=>cmp(a.curso,b.curso)||cmp(a.nombre,b.nombre)).map(r=>[r.curso,r.nombre,r.email,r.ch,EST[r.est],r.pct,r.dur,+r.horas.toFixed(4),fDate(r.ins),fDate(r.fin)])],{5:'0.0%',6:'0.00',7:'0.00'}],
     ['Areas',[['Área de la persona','Personas','Inscripciones','Terminadas','Tasa de terminación','Horas','Horas por completar'],...porArea(rows).sort((a,b)=>cmp(a.area,b.area)).map(r=>[r.area,r.personas,r.n,r.ok,r.tasa,+r.horas.toFixed(4),+r.falta.toFixed(4)])],{4:'0.0%',5:'0.00',6:'0.00'}],
     ['Filtros',filtros,{}]];
@@ -1595,13 +1599,13 @@ function chartData(kind,rows){
   return {dir:'col',labels:bins.map(b=>b[0]),short:bins.map(b=>b[0]),fmt:fN,dec:0,series:[{name:'Personas',values:bins.map(([,f])=>pers.filter(f).length),color:C.navy}]}}
 function tableData(s,rows){const by=(arr,k,desc)=>[...arr].sort((a,b)=>cmp(a[k],b[k])*(desc?-1:1));let head,body,num,list;
   if(s.tabla==='cursos'){list=porCurso(rows).filter(c=>c.n);list=s.orden==='curso'?by(list,'curso'):s.orden==='tasa'?by(list,'tasa'):by(list,s.orden,1);
-    head=['Curso','Inscritos','Terminaron','Terminación','Horas','Por completar (h)'];num=[1,2,3,4,5];
+    head=['Curso','Inscritos','Terminados','Terminación','Horas','Por completar (h)'];num=[1,2,3,4,5];
     body=list.map(c=>[cleanName(c.curso).replace(/\.$/,''),fN(c.n),fN(c.ok),fP(c.tasa),fH(c.horas),fH(c.falta)])}
   else if(s.tabla==='areas'){list=porArea(rows);list=s.orden==='area'?by(list,'area'):s.orden==='tasa'?by(list,'tasa'):by(list,'horas',1);
     head=['Área de la persona','Personas','Inscripciones','Terminadas','Terminación','Horas'];num=[1,2,3,4,5];
     body=list.map(a=>[a.area,fN(a.personas),fN(a.n),fN(a.ok),fP(a.tasa),fH(a.horas)])}
   else if(s.tabla==='personas'){list=porPersona(rows);list=s.orden==='nombre'?by(list,'nombre'):by(list,s.orden,1);
-    head=['Persona','Área de la persona','Cursos','Terminados','Horas','Por completar (h)'];num=[2,3,4,5];
+    head=['Persona','Área de la persona','Inscripciones','Terminadas','Horas','Por completar (h)'];num=[2,3,4,5];
     body=list.map(p=>[p.nombre,p.area||'—',fN(p.n),fN(p.ok),fH(p.horas),fH(p.falta)])}
   else{list=rows.filter(r=>r.est!=='T');list=s.orden==='ins'?by(list,'ins'):s.orden==='nombre'?by(list,'nombre'):by(list,'falta',1);
     head=['Persona','Curso','Estado','Avance','Por completar (h)','Inscripción'];num=[3,4];
@@ -2012,7 +2016,7 @@ $('#codeForm').addEventListener('submit',async e=>{e.preventDefault();const ie=$
     [ic,ip,ip2].forEach(x=>x.value='');gateMode='login';await afterAuth(r.data.session);route()
   }catch(err){done();badField('#codeErr',null,authMsg(err))}});
 $('#userForm').addEventListener('submit',e=>{e.preventDefault();addUser()});
-$('#oldForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('#oldPw').value;stepMsg('#old-msg','Recuperando…');
+$('#oldForm')?.addEventListener('submit',async e=>{e.preventDefault();const p=$('#oldPw').value;stepMsg('#old-msg','Recuperando…');
   try{const enc=await fetchOld();if(!enc){stepMsg('#old-msg','No hay datos anteriores en el sitio.','warn');return}
     const old=await decrypt(enc,p);old.generado=new Date().toISOString();data=old;saveDraft();buildRows();$('#oldPw').value='';
     stepMsg('#old-msg',`Listo: se recuperaron ${pl(old.cursos.length,'curso','cursos')} con sus duraciones. Revisa y pulsa Publicar.`,'ok');render()}

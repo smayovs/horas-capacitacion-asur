@@ -10,17 +10,17 @@ const nomDe = (e, n) => { const p = persona(e); return p ? nombreCompleto(p) || 
 
 export default function grupos(el) {
   const admin = esAdmin(), cs = canalesCB(), d = S.fotoCB?.datos || {};
-  el.innerHTML = `<div class="page-title"><div><h2>Grupos</h2><p class="lead">${admin ? 'Los <b>canales de Coursebox</b> son los grupos de la plataforma: aquí ves quién está en cada uno y agregas o quitas personas. Se actualizan solos cada mañana. ' : ''}Los <b>grupos del portal</b> son listas propias para filtrar y enviar correos; no existen en Coursebox.</p></div></div>
-    ${admin ? `<section class="panel-s"><div class="card-h"><h2>Canales de Coursebox</h2><button class="btn secondary s" id="c-act">Actualizar ahora</button></div>
-      <p class="hint" id="c-est">${d.canalesConsultado ? `Última consulta: ${esc(fHora(d.canalesConsultado))}` : ''}${d.canalesError ? ` <span class="err-t">La última consulta de canales falló: ${esc(d.canalesError)}</span>` : ''}</p>
-      ${cs.length ? '<div id="c-tabla"></div>' : `<p class="msg">Todavía no hay canales guardados. Pulsa <b>Actualizar ahora</b> para traerlos de Coursebox; después se actualizan solos con la consulta de cada mañana.</p>`}</section>` : ''}
+  el.innerHTML = `<div class="page-title"><div><h2>Grupos</h2><p class="lead">${admin ? 'Los <b>grupos de Coursebox</b> son los de la plataforma: aquí ves quién está en cada uno y agregas o quitas personas. Se actualizan solos cada mañana. ' : ''}Los <b>grupos del portal</b> son listas propias para filtrar y enviar correos; no existen en Coursebox.</p></div></div>
+    ${admin ? `<section class="panel-s"><div class="card-h"><h2>Grupos de Coursebox</h2><button class="btn secondary s" id="c-act">Traer de Coursebox ahora</button></div>
+      <p class="hint" id="c-est">${d.canalesConsultado ? `Última consulta: ${esc(fHora(d.canalesConsultado))}` : ''}${d.canalesError ? ` <span class="err-t">La última consulta de grupos de Coursebox falló: ${esc(d.canalesError)}</span>` : ''}</p>
+      ${cs.length ? '<div id="c-tabla"></div>' : `<p class="msg">Todavía no hay grupos de Coursebox guardados. Pulsa <b>Traer de Coursebox ahora</b>; después se actualizan solos con la consulta de cada mañana.</p>`}</section>` : ''}
     ${puedeGrupos() ? `<section class="panel-s" style="margin-top:20px"><div class="card-h"><h2>Grupos del portal</h2><button class="btn secondary s" id="g-new">Nuevo grupo</button></div>
       <p class="hint">Listas para filtrar en Personas y para enviar correos. También puedes crearlas desde Personas seleccionando a varias.</p>
       <div class="g-chips">${gruposP().map(g => `<button class="g-chip" data-g="${esc(g.id)}"><b>${esc(g.nombre)}</b><span>${fN((g.miembros || []).length)}</span></button>`).join('') || '<p class="hint" style="margin:0">Aún no hay grupos del portal.</p>'}</div></section>` : ''}`;
   if (cs.length) {
     const emails = new Set(S.personas.map(p => p.email));
     table($('#c-tabla', el), cs, [
-      { k: 'nombre', l: 'Canal', html: c => `<button class="cname-btn" data-c="${esc(c.id)}">${esc(c.nombre)}</button>${c.descripcion ? `<span class="code">${esc(c.descripcion)}</span>` : ''}` },
+      { k: 'nombre', l: 'Grupo', html: c => `<button class="cname-btn" data-c="${esc(c.id)}">${esc(c.nombre)}</button>${c.descripcion ? `<span class="code">${esc(c.descripcion)}</span>` : ''}` },
       { k: 'total', l: 'Miembros', num: 1, v: c => c.miembros.length, html: c => fN(c.miembros.length) },
       { k: 'portal', l: 'En Personas', num: 1, v: c => c.miembros.filter(m => emails.has(m.email)).length, html: c => fN(c.miembros.filter(m => emails.has(m.email)).length) },
       { k: 'acceso', l: 'Acceso', v: c => c.publico, html: c => c.publico ? badge('Público', 'ok') : badge('Privado') },
@@ -28,7 +28,7 @@ export default function grupos(el) {
   }
   const act = $('#c-act', el); if (act) act.onclick = async () => {
     act.disabled = true; $('#c-est', el).textContent = 'Consultando Coursebox… puede tardar un minuto.';
-    try { const l = await cbCanales(); toast(`${fN(l.length)} canales al día.`); rerender(); }
+    try { const l = await cbCanales(); toast(`${fN(l.length)} grupos de Coursebox al día.`); rerender(); }
     catch (x) { $('#c-est', el).innerHTML = `<span class="err-t">${esc(x.message)}</span>`; act.disabled = false; }
   };
   el.addEventListener('click', e => {
@@ -44,9 +44,9 @@ export function abrirCanal(id) {
   const dentro = new Set(c.miembros.map(m => m.email)), agregar = new Set(), quitar = new Set();
   const empresas = [...new Set(S.personas.map(p => p.empresa).filter(Boolean))].sort(col.compare);
   const puestos = [...new Set(S.personas.map(p => p.puesto).filter(Boolean))].sort(col.compare);
-  openDrawer(c.nombre, `${fN(c.miembros.length)} ${c.miembros.length === 1 ? 'miembro' : 'miembros'} · ${c.publico ? 'público' : 'privado'} · canal de Coursebox`, `
+  openDrawer(c.nombre, `${fN(c.miembros.length)} ${c.miembros.length === 1 ? 'miembro' : 'miembros'} · ${c.publico ? 'público' : 'privado'} · grupo de Coursebox`, `
     ${c.descripcion ? `<p class="hint">${esc(c.descripcion)}</p>` : ''}
-    <div class="actions" style="margin-top:0"><a class="btn secondary s" href="#personas?g=cb:${esc(c.id)}">Ver en Personas</a>${puedeVer('correos') ? '<button type="button" class="btn secondary s" id="k-mail">Correo al canal</button>' : ''}</div>
+    <div class="actions" style="margin-top:0"><a class="btn secondary s" href="#personas?g=cb:${esc(c.id)}">Ver en Personas</a>${puedeVer('correos') ? '<button type="button" class="btn secondary s" id="k-mail">Correo al grupo</button>' : ''}</div>
     <section class="sec"><h3>Agregar personas</h3>
       <div class="pw-row"><label class="fld grow"><span class="vh">Buscar persona</span><input id="k-q" list="dl-k" placeholder="Nombre o correo" autocomplete="off"></label><button type="button" class="btn secondary s" id="k-add">Agregar</button></div>
       <datalist id="dl-k">${S.personas.filter(p => !dentro.has(p.email)).map(p => `<option value="${esc(p.email)}">${esc(nombreCompleto(p))}</option>`).join('')}</datalist>
@@ -72,7 +72,7 @@ export function abrirCanal(id) {
     const sumar = lista => { let n = 0; for (const e0 of lista) { const e = String(e0 || '').trim().toLowerCase(); if (!isEmail(e)) continue; if (dentro.has(e)) { if (quitar.delete(e)) n++; continue; } if (!agregar.has(e)) { agregar.add(e); n++; } } pinta(); return n; };
     pinta();
     $('#k-f', body).oninput = pinta;
-    $('#k-add', body).onclick = () => { const q = $('#k-q', body).value.trim(); const p = S.personas.find(x => x.email === q.toLowerCase()) || S.personas.find(x => norm(nombreCompleto(x)) === norm(q)); if (!sumar([p ? p.email : q])) return toast(dentro.has((p?.email || q).toLowerCase()) ? 'Ya está en el canal.' : 'Elige una persona de la lista o escribe un correo.', true); $('#k-q', body).value = ''; };
+    $('#k-add', body).onclick = () => { const q = $('#k-q', body).value.trim(); const p = S.personas.find(x => x.email === q.toLowerCase()) || S.personas.find(x => norm(nombreCompleto(x)) === norm(q)); if (!sumar([p ? p.email : q])) return toast(dentro.has((p?.email || q).toLowerCase()) ? 'Ya está en el grupo.' : 'Elige una persona de la lista o escribe un correo.', true); $('#k-q', body).value = ''; };
     $('#k-q', body).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#k-add', body).click(); } };
     const porCampo = (sel, k) => { const s = $(sel, body); if (s) s.onchange = () => { if (!s.value) return; const n = sumar(S.personas.filter(p => p[k] === s.value).map(p => p.email)); toast(`${fN(n)} ${n === 1 ? 'persona' : 'personas'} de ${s.value} por agregar.`); s.value = ''; }; };
     porCampo('#k-emp', 'empresa'); porCampo('#k-pue', 'puesto');
@@ -113,7 +113,7 @@ export async function flujoCanal(c, agregar, quitar, o, btn, alTerminar) {
     ${va.length ? `<div class="actions"><button type="button" class="btn" id="k-env">Aplicar ${pl(va.length, 'cambio', 'cambios')} en “${esc(c.nombre)}”</button></div>` : ''}`;
   const env = $('#k-env', o); if (!env) return;
   env.onclick = async () => {
-    if (!confirm(`En Coursebox, canal “${c.nombre}”: ${a.length ? `se agregan ${a.length}` : ''}${a.length && q.length ? ' y ' : ''}${q.length ? `se quitan ${q.length}` : ''} ${va.length === 1 ? 'persona' : 'personas'}. Coursebox puede avisarles según la configuración del canal. ¿Continuar?`)) return;
+    if (!confirm(`En Coursebox, grupo “${c.nombre}”: ${a.length ? `se agregan ${a.length}` : ''}${a.length && q.length ? ' y ' : ''}${q.length ? `se quitan ${q.length}` : ''} ${va.length === 1 ? 'persona' : 'personas'}. Coursebox puede avisarles según la configuración del grupo. ¿Continuar?`)) return;
     env.disabled = true;
     let fin;
     try { fin = await porLotes('enviar', c.id, a.map(r => r.email), q.map(r => r.email), (i, n) => { o.innerHTML = `<p class="msg">Aplicando en Coursebox… ${fN(Math.min(i + LOTE, n))} de ${fN(n)}.</p>`; }); }

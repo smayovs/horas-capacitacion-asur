@@ -1,6 +1,6 @@
 // Correos: arma correos con el diseño de difusión para copiarlos a Outlook o descargarlos como .eml (destinatarios en CCO)
 import { $, $$, esc, fN, fP, fDate, toast, opts, badge, norm, col, download, isEmail, hoy } from './util.js';
-import { S, store, esAdmin, enAlcance, IX, estadoFila, resumenCurso, nombreCompleto, ROLES, general, gruposTodos } from './datos.js';
+import { S, store, esAdmin, enAlcance, IX, estadoFila, resumenCurso, nombreCompleto, ROLES, general, gruposTodos, planeado } from './datos.js';
 import { destinatarios } from './m-cursos.js';
 
 // diseño (Configuración → Correos puede cambiar logos, colores y pie)
@@ -133,10 +133,13 @@ export default async function correos(el) {
   if (pre && TIPOS[pre.tipo]) nuevo(pre.tipo, pre.cursos || [], pre.faltan, pre.grupos); else if (!E) nuevo('lanzamiento');
   disenio(); (C.logos || []).forEach(l => aData(l.src).catch(() => { })); // listos para copiar a Outlook
 
-  const cursosSel = [...S.cursos].filter(c => enAlcance(c.area) || S.me.rol === 'admin').sort((a, b) => (a.estado === 'Borrador') - (b.estado === 'Borrador') || col.compare(a.codigo + a.nombre, b.codigo + b.nombre));
+  // los planeados aún no existen en Coursebox: no se ofrecen (salvo que ya vengan elegidos)
+  const cursosSel = [...S.cursos].filter(c => (enAlcance(c.area) || S.me.rol === 'admin') && (!planeado(c) || (E?.cursos || []).includes(c.id))).sort((a, b) => (a.estado === 'Borrador') - (b.estado === 'Borrador') || col.compare(a.codigo + a.nombre, b.codigo + b.nombre));
   const empresas = [...new Set(S.personas.map(p => p.empresa).filter(Boolean))].sort(col.compare), gruposEmp = [...new Set(S.personas.map(p => p.grupo).filter(Boolean))].sort(col.compare);
   el.innerHTML = `<div class="page-title"><div><h2>Correos</h2><p class="lead">Elige el tipo de correo, los cursos y a quién va dirigido. El portal arma el correo con el diseño institucional; cópialo a Outlook o descárgalo como borrador (.eml) con los destinatarios en CCO.</p></div></div>
-    ${FAMILIAS.map(([f, ks]) => `<div class="tipo-fam"><h3 class="tipo-fh" id="tf-${norm(f).replace(/\W+/g, '-')}">${f}</h3><div class="tipo-list" role="group" aria-labelledby="tf-${norm(f).replace(/\W+/g, '-')}">${ks.filter(k => TIPOS[k]).map(k => { const [t, d] = TIPOS[k]; return `<button class="tipo" data-tipo="${k}" aria-pressed="${k === E.tipo}"><b>${t}</b><span>${d}</span></button>`; }).join('')}</div></div>`).join('')}
+    ${FAMILIAS.map(([f, ks], i) => { const id = 'tf-' + norm(f).replace(/\W+/g, '-'), lista = `<div class="tipo-list" role="group" aria-labelledby="${id}">${ks.filter(k => TIPOS[k]).map(k => { const [t, d] = TIPOS[k]; return `<button class="tipo" data-tipo="${k}" aria-pressed="${k === E.tipo}"><b>${t}</b><span>${d}</span></button>`; }).join('')}</div>`;
+      // los de participantes siempre a la vista; flujo y gestión plegados (los del flujo suelen llegar ya elegidos desde Cursos)
+      return i === 0 ? `<div class="tipo-fam"><h3 class="tipo-fh" id="${id}">${f}</h3>${lista}</div>` : `<details class="tipo-fam" ${ks.includes(E.tipo) ? 'open' : ''}><summary class="tipo-fh" id="${id}">${f} <small class="muted">(${ks.filter(k => TIPOS[k]).length})</small></summary>${lista}</details>`; }).join('')}
     <div class="mail-wrap">
       <section class="panel-s stack-v" id="ed"></section>
       <section class="stack-v"><div class="panel-s">
@@ -162,12 +165,12 @@ export default async function correos(el) {
       ${E.tipo === 'resumen' ? `<label class="fld"><span class="label">Área (si no eliges cursos)</span><select id="area">${opts([['', 'Todas'], ...[...new Set(S.cursos.map(c => c.area).filter(Boolean))].sort()], E.area)}</select></label>` : ''}
       <details class="box" open><summary>Destinatarios</summary><div class="stack-v" style="margin-top:10px;gap:12px">
         <label class="fld"><span class="label">Tomar de</span><select id="fuente">${opts(FUENTES, E.fuente)}</select></label>
-        ${E.fuente === 'estado' ? `<div class="tags">${[['S', 'Sin iniciar'], ['P', 'En progreso'], ['T', 'Terminado']].map(([k, l]) => `<label class="check"><input type="checkbox" data-e="${k}" ${E.estados.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div>` : ''}
+        ${E.fuente === 'estado' ? `<div class="tags">${[['T', 'Terminado'], ['P', 'En progreso'], ['S', 'Sin iniciar']].map(([k, l]) => `<label class="check"><input type="checkbox" data-e="${k}" ${E.estados.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div>` : ''}
         ${E.fuente === 'terminaron' ? `<label class="fld"><span class="label">Que terminaron desde</span><input type="date" id="desde" value="${E.desde}"></label>` : ''}
         ${E.fuente === 'vence' ? `<label class="fld"><span class="label">Vigencia del curso (meses)</span><input type="number" id="vig" min="1" value="${E.vigencia}"><span class="hint">Incluye a quienes terminaron hace más de ${E.vigencia - 1} meses (avisa un mes antes).</span></label>` : ''}
         ${E.fuente === 'alta' ? `<label class="fld"><span class="label">Lote de alta</span><select id="lote">${opts([['', 'Elige un lote'], ...[...S.altas].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).map(l => [l.id, `${l.titulo} · ${(l.filas || []).length} personas · ${fDate(l.fecha)}`])], E.lote)}</select></label>` : ''}
         ${E.fuente === 'grupo' ? (gruposTodos().length ? `<div class="chk-grid">${gruposTodos().map(g => `<label class="check"><input type="checkbox" data-grp="${esc(g.id)}" ${E.grupos.includes(g.id) ? 'checked' : ''}><span>${esc(g.nombre)}<br><small class="muted">${fN((g.miembros || []).length)} personas</small></span></label>`).join('')}</div>` : '<p class="hint">Aún no hay grupos. Créalos en <a href="#grupos">Grupos</a>.</p>') : ''}
-        ${E.fuente === 'empresa' ? `<div class="chk-grid">${gruposEmp.length ? '<span class="grp">Grupos empresariales</span>' + gruposEmp.map(g => `<label class="check"><input type="checkbox" data-emp="grupo:${esc(g)}" ${E.empresas.includes('grupo:' + g) ? 'checked' : ''}>${esc(g)}</label>`).join('') : ''}<span class="grp">Empresas</span>${empresas.map(g => `<label class="check"><input type="checkbox" data-emp="${esc(g)}" ${E.empresas.includes(g) ? 'checked' : ''}>${esc(g)}</label>`).join('') || '<span class="hint">Ninguna persona tiene empresa capturada.</span>'}</div>` : ''}
+        ${E.fuente === 'empresa' ? `<div class="chk-grid">${gruposEmp.length ? '<span class="grp">Grupos de Coursebox (por empresa)</span>' + gruposEmp.map(g => `<label class="check"><input type="checkbox" data-emp="grupo:${esc(g)}" ${E.empresas.includes('grupo:' + g) ? 'checked' : ''}>${esc(g)}</label>`).join('') : ''}<span class="grp">Empresas</span>${empresas.map(g => `<label class="check"><input type="checkbox" data-emp="${esc(g)}" ${E.empresas.includes(g) ? 'checked' : ''}>${esc(g)}</label>`).join('') || '<span class="hint">Ninguna persona tiene empresa capturada.</span>'}</div>` : ''}
         <label class="check"><input type="checkbox" id="soloasur" ${E.soloASUR ? 'checked' : ''}> Solo correos @asur.com.mx (omite cuentas personales duplicadas)</label>
         <label class="fld"><span class="label">Agregar correos</span><textarea id="extra" style="min-height:60px" placeholder="correo1@asur.com.mx; correo2@empresa.com">${esc(E.extra)}</textarea></label>
         <div id="lista-dest"></div></div></details>`;
@@ -177,17 +180,19 @@ export default async function correos(el) {
     $('#pv').innerHTML = html; $('#pv-asunto').textContent = E.t.asunto;
     $('#resumen').innerHTML = d.length ? `${pl2(d.length)} en CCO.${d.length > 450 ? ' Outlook suele limitar a ~500 destinatarios por correo: el .eml se divide en varios.' : ''}` : 'Sin destinatarios todavía: elige a quién va dirigido para descargar el borrador o copiar los correos. Puedes copiar el texto del correo de todos modos.';
     $('#eml').disabled = $('#cdest').disabled = !d.length;
-    const falta = faltas(); $('#copiar').disabled = falta.some(f => f.bloquea);
-    $('#avisos').innerHTML = falta.map(f => `<p class="msg ${f.bloquea ? 'bad' : 'warn'}">${f.t}</p>`).join('');
+    const falta = faltas();
+    $('#avisos').innerHTML = falta.map(f => `<p class="msg ${f.bloquea && intento ? 'bad' : 'warn'}" ${f.bloquea && intento ? 'role="alert"' : ''}>${f.bloquea ? '<b>Antes de copiar:</b> ' : ''}${f.t}</p>`).join('');
     const ld = $('#lista-dest'); if (ld) ld.innerHTML = d.length ? `<p class="hint">${fN(d.length)} destinatarios. Pulsa ✕ para quitar.</p><div class="tags" style="max-height:200px;overflow:auto">${d.slice(0, 400).map(x => `<span class="tag" title="${esc(x.email)}">${esc(x.nombre || x.email)} <button class="linkbtn" data-q="${esc(x.email)}" aria-label="Quitar ${esc(x.email)}">✕</button></span>`).join('')}</div>` : '<p class="hint">Sin destinatarios todavía.</p>';
     return { html, d };
   };
   const pl2 = n => n === 1 ? '1 destinatario' : fN(n) + ' destinatarios';
   // lo que falta para que el correo salga completo
+  let intento = false; // ya intentó copiar o descargar con algo pendiente
+  const bloqueado = () => { if (!faltas().some(f => f.bloquea)) return false; intento = true; preview(); $('#avisos .bad')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return true; };
   const faltas = () => {
     const out = [], nC = E.cursos.filter(id => S.cursos.some(c => c.id === id)).length;
     if (E.bloques.cursos && !nC && !E.bloques.tabla) out.push({ bloquea: true, t: 'Marca al menos un curso: el correo incluye la lista de cursos y ahora saldría vacía.' });
-    if (E.bloques.contactos && !(S.config.contactos || CONTACTOS_DEF).length) out.push({ t: `No hay contactos configurados, así que el bloque “¿Dudas o problemas de acceso?” no se incluye.${esAdmin() ? ' <a href="#config/correos">Agrégalos en Configuración → Correos</a>.' : ' Pide al Administrador que los agregue.'}` });
+    if (E.bloques.contactos && !(S.config.contactos || CONTACTOS_DEF).length) out.push({ t: `No hay contactos configurados, así que el bloque “¿Dudas o problemas de acceso?” no se incluye.${esAdmin() ? ' <a href="#config/correos">Agrégalos en Configuración › Correos</a>.' : ' Pide al Administrador que los agregue.'}` });
     if (/escribe aquí/i.test(E.t.intro)) out.push({ bloquea: true, t: 'El mensaje todavía tiene el texto de ejemplo “Escribe aquí…”.' });
     return out;
   };
@@ -197,8 +202,8 @@ export default async function correos(el) {
   el.addEventListener('click', async e => {
     const tp = e.target.closest('[data-tipo]'); if (tp) { nuevo(tp.dataset.tipo, E.cursos); full(); return; }
     const q = e.target.closest('[data-q]'); if (q) { E.quitar.push(q.dataset.q); preview(); return; }
-    if (e.target.closest('#copiar')) { logoModo = 'copy'; await Promise.all((C.logos || []).map(l => aData(l.src).catch(() => { }))); const h = htmlCorreo(); logoModo = 'prev'; return copiar(h); }
-    if (e.target.closest('#eml')) { logoModo = 'eml'; const h = htmlCorreo(); logoModo = 'prev'; return eml({ html: h, d: destinos() }); }
+    if (e.target.closest('#copiar')) { if (bloqueado()) return; logoModo = 'copy'; await Promise.all((C.logos || []).map(l => aData(l.src).catch(() => { }))); const h = htmlCorreo(); logoModo = 'prev'; return copiar(h); }
+    if (e.target.closest('#eml')) { if (bloqueado()) return; logoModo = 'eml'; const h = htmlCorreo(); logoModo = 'prev'; return eml({ html: h, d: destinos() }); }
     if (e.target.closest('#cdest')) { const d = destinos(); await navigator.clipboard.writeText(d.map(x => x.email).join('; ')); toast(`${fN(d.length)} correos copiados (separados por “;”). Pégalos en CCO.`); return; }
     if (e.target.closest('#guardarT')) { try { const r = { id: 'tipo:' + E.tipo, tipo: E.tipo, textos: { kicker: E.t.kicker, titulo: E.t.titulo, saludo: E.t.saludo, intro: E.t.intro, cierre: E.t.cierre } }; await store.save('gc_correos', r); S.correos = [...S.correos.filter(x => x.id !== r.id), r]; toast('Textos guardados: se usarán por defecto para este tipo.'); } catch (x) { toast('No se pudo guardar: ' + x.message, true); } }
   });

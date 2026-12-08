@@ -9,8 +9,9 @@ const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
 export const DEFAULTS = { modalidad: 'Virtual', estrategia: 'E-Learning', material: 'LMS', evaluacion: 'Cuestionario en línea', criterios: 'Mínimo 80% de aciertos', recursos: 'Plataforma Virtual', registro: 'Listas de inscripción y constancias emitidas' };
 export const EXCLUIR_DEF = ['quiz', 'cuestionario', 'actividad', 'examen', 'evaluación'];
 const defaults = () => ({ ...DEFAULTS, ...(S.config.fichaDefaults || {}) });
-const AREA_RESP = { OPS: 'Gerencia de Operaciones Lado Aire', SEC: 'Gerencia de Seguridad', SEI: 'CREI', RH: 'Recursos Humanos', GEN: 'Grupo ASUR' };
-const areaResp = a => (S.config.areas || []).find(x => x.codigo === a)?.responsable || (a === 'OPS' ? general().gerencia : AREA_RESP[a]) || areaNombre(a);
+export const AREA_RESP = { OPS: 'Gerencia de Operaciones Lado Aire', SEC: 'Gerencia de Seguridad', SEI: 'CREI', RH: 'Recursos Humanos', GEN: 'Grupo ASUR' };
+export const responsableDef = a => (a === 'OPS' ? general().gerencia : AREA_RESP[a]) || areaNombre(a);
+const areaResp = a => (S.config.areas || []).find(x => x.codigo === a)?.responsable || responsableDef(a);
 // [campo, etiqueta, clases, opciones]
 const GENERAL = [['nombre', 'Nombre del curso', 'full'], ['codigo', 'Código interno'], ['revision', 'Revisión'], ['areaResp', 'Área responsable', 'full'], ['duracion', 'Duración total'], ['modalidad', 'Modalidad', '', ['Virtual', 'Presencial', 'Mixto']], ['perfil', 'Perfil de participantes', 'full ta']];
 const METODO = [['estrategia', 'Estrategia didáctica', '', ['E-Learning', 'Expositiva', 'Práctica', 'Mixta']], ['material', 'Material de apoyo'], ['evaluacion', 'Tipo de evaluación', '', ['Cuestionario en línea', 'Examen práctico', 'Sin evaluación']], ['criterios', 'Criterios de aprobación'], ['recursos', 'Recursos y herramientas'], ['registro', 'Registro y control', 'full']];
@@ -27,6 +28,7 @@ const completo = f => 1 - faltantes(f).length / (REQ.length + 2);
 const ROM = n => { const v = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]; let r = ''; for (const [a, s] of v) while (n >= a) { r += s; n -= a; } return r; };
 function numerar(tem) { const c = [0, 0, 0, 0]; return tem.map(t => { c[t.l]++; for (let i = t.l + 1; i < 4; i++) c[i] = 0; return (ROM(c[0] || 1) + '.' + c.slice(1, t.l + 1).map(x => x + '.').join('')); }); }
 
+const FF = { q: '' };
 export default function fichas(el) {
   const m = /#fichas\/(.+)/.exec(location.hash);
   if (m) return editor(el, decodeURIComponent(m[1]));
@@ -35,35 +37,36 @@ export default function fichas(el) {
   const puede = esAdmin() || ['gerente', 'experto'].includes(S.me.rol);
   const conF = cs.filter(c => S.fichas.some(f => f.id === c.id)), comp = conF.filter(c => !faltantes(S.fichas.find(f => f.id === c.id)).length);
   const sinF = cs.filter(c => !S.fichas.some(f => f.id === c.id) && puedeEditarCurso(c)), DES = desactualizadas(), nRev = conF.filter(c => S.fichas.find(f => f.id === c.id).porRevisar).length;
-  el.innerHTML = `<div class="page-title"><div><h2>Fichas técnicas</h2><p class="lead">Sube el PDF que exporta Coursebox (el portal toma nombre, código, objetivos y temario y propone el resto) o una ficha ya hecha en Word (.docx) con el formato oficial.</p></div>
+  el.innerHTML = `<div class="page-title"><div><h2>Fichas técnicas</h2><p class="lead">${esAdmin() ? 'Lo más rápido: <b>Crear fichas desde Coursebox</b> llena objetivos y temario sin archivos. También puedes subir ' : 'Sube '}el PDF que exporta Coursebox (el portal toma nombre, código, objetivos y temario y propone el resto) o una ficha ya hecha en Word (.docx) con el formato oficial.</p></div>
     <div class="actions" style="margin:0">${esAdmin() && sinF.length ? `<button class="btn" id="cbLote">Crear ${pl(sinF.length, 'ficha', 'fichas')} desde Coursebox</button>` : ''}${conF.length ? '<button class="btn secondary" id="zip">Descargar todas (.zip)</button>' : ''}</div></div>
     <div id="cbProg" role="status" aria-live="polite"></div>
     ${nRev || DES.size ? `<p class="msg warn">${[nRev && `<a href="#fichas?f=rev">${pl(nRev, 'ficha creada', 'fichas creadas')} desde Coursebox ${nRev === 1 ? 'está' : 'están'} por revisar</a>`, DES.size && `<a href="#fichas?f=des">${pl(DES.size, 'curso cambió', 'cursos cambiaron')} en Coursebox después de hacer su ficha</a>`].filter(Boolean).join(' · ')}.</p>` : ''}
     <div class="tiles">
       <div class="tile"><span class="v">${fN(conF.length)}<small> / ${fN(cs.length)}</small></span><span class="k">Cursos con ficha</span><span class="s">${cs.length ? fP(conF.length / cs.length) : '—'} del catálogo</span></div>
       <div class="tile ${conF.length - comp.length ? 'warn' : ''}"><span class="v">${fN(comp.length)}</span><span class="k">Fichas completas</span><span class="s">${conF.length - comp.length ? fN(conF.length - comp.length) + ' con campos por llenar' : 'Sin campos vacíos'}</span></div>
-      <div class="tile ${cs.length - conF.length ? 'warn' : ''}"><span class="v">${fN(cs.length - conF.length)}</span><span class="k">Pendientes</span><span class="s">${fN(cs.filter(c => c.estado !== 'Borrador' && !S.fichas.some(f => f.id === c.id)).length)} ya publicados en Coursebox</span></div>
+      <div class="tile ${cs.length - conF.length ? 'warn' : ''}"><span class="v">${fN(cs.length - conF.length)}</span><span class="k">Pendientes</span><span class="s">${fN(cs.filter(c => c.estado !== 'Borrador' && !S.fichas.some(f => f.id === c.id)).length)} ya activos en Coursebox (Público o Restringido)</span></div>
     </div>
     ${puede ? `<div>${dropHTML('Subir PDF de Coursebox o fichas en Word', 'Arrastra uno o varios archivos .pdf o .docx. Cada uno se asocia a su curso por código o nombre; si no existe, se registra en desarrollo. Las fichas en Word se guardan directo.', '.pdf,.docx', true)}${guiaHTML('fichas')}</div>` : ''}
     ${ultimo ? resumenImport() : ''}${ultimoCB ? resumenCB() : ''}
-    <div class="toolbar"><label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Código o nombre"></label>
-      <label class="fld"><span class="label">Mostrar</span><select id="fs">${opts([['', 'Todos'], ['no', 'Sin ficha'], ['mat', 'Solo en la Matriz (falta capturarla)'], ['inc', 'Ficha incompleta'], ['si', 'Ficha completa'], ['rev', 'Por revisar (creada desde Coursebox)'], ['des', 'Cambió en Coursebox después de la ficha']], (/[?&]f=(\w+)/.exec(location.hash) || [])[1] || '')}</select></label></div>
+    <div class="toolbar"><label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Código o nombre" value="${esc(FF.q)}"></label>
+      <label class="fld"><span class="label">Mostrar</span><select id="fs">${opts([['', 'Todos'], ['no', 'Sin ficha'], ['mat', 'Ficha fuera del portal (falta capturarla)'], ['inc', 'Ficha incompleta'], ['si', 'Ficha completa'], ['rev', 'Por revisar (creada desde Coursebox)'], ['des', 'Cambió en Coursebox después de la ficha']], (/[?&]f=(\w+)/.exec(location.hash) || [])[1] || '')}</select></label><button type="button" class="btn ghost s limpiar-f" id="clrF" hidden>Limpiar filtros</button></div>
     <div class="panel-s"><div id="tabla"></div></div>`;
   const draw = () => {
-    const q = norm($('#q').value), f = $('#fs').value;
+    FF.q = $('#q').value; const q = norm(FF.q), f = $('#fs').value; $('#clrF').hidden = !(FF.q || f);
     const rows = cs.map(c => { const fi = S.fichas.find(x => x.id === c.id); return { c, f: fi, p: fi ? completo(fi) : -1 }; })
       .filter(x => (!q || norm(x.c.codigo + ' ' + x.c.nombre).includes(q)) && (!f || (f === 'no' ? !x.f : f === 'mat' ? !x.f && x.c.fichaMatriz : f === 'si' ? x.p === 1 : f === 'rev' ? x.f?.porRevisar : f === 'des' ? DES.has(x.c.id) : x.f && x.p < 1)));
     table($('#tabla'), rows, [
       { k: 'c', l: 'Curso', v: x => x.c.codigo + ' ' + x.c.nombre, html: x => `<span class="code">${esc(x.c.codigo)}</span><a class="cname-btn" href="#fichas/${encodeURIComponent(x.c.id)}">${esc(x.c.nombre)}</a>` },
       { k: 'a', l: 'Área del curso', v: x => x.c.area, html: x => esc(x.c.area) },
       { k: 'flujo', l: 'Aprobación', v: x => x.c.flujo, html: x => flujoBadge(x.c.flujo) },
-      { k: 'p', l: 'Ficha', v: x => x.p, html: x => !x.f ? (x.c.fichaMatriz ? `<span class="badge warn" data-tip="La Matriz de Cursos dice que tiene ficha, pero aún no se captura en el portal" tabindex="0" aria-label="Solo en la Matriz: la Matriz dice que tiene ficha, pero aún no se captura en el portal">Solo en la Matriz</span>` : badge('Pendiente', 'warn')) : x.p === 1 ? badge('Completa', 'ok') : `<span class="minibar" data-tip="${esc(esc('Falta: ' + faltantes(x.f).join(', ')))}" tabindex="0" role="img" aria-label="${esc(`Ficha al ${fP(x.p)}. Falta: ${faltantes(x.f).join(', ')}`)}"><span style="width:${(x.p * 100).toFixed(0)}%"></span></span><small>${fP(x.p)}</small>` },
-      { k: 'rev', l: 'Revisión', v: x => x.f?.porRevisar ? 0 : DES.has(x.c.id) ? 1 : 2, html: x => [x.f?.porRevisar && badge('Por revisar', 'info'), DES.has(x.c.id) && `<span class="badge warn" data-tip="${esc(esc('Cambió en Coursebox el ' + fDate(DES.get(x.c.id))))}" tabindex="0">Cambió en Coursebox</span>`].filter(Boolean).join(' ') },
+      { k: 'p', l: 'Ficha', v: x => x.p, html: x => !x.f ? (x.c.fichaMatriz ? `<span class="badge warn" data-tip="La matriz anterior indicaba que este curso tiene ficha técnica, pero aún no se captura en el portal" tabindex="0" aria-label="Ficha fuera del portal: la matriz anterior indicaba que tiene ficha, pero aún no se captura en el portal">Fuera del portal</span>` : badge('Pendiente', 'warn')) : x.p === 1 ? badge('Completa', 'ok') : `<span class="minibar" data-tip="${esc(esc('Falta: ' + faltantes(x.f).join(', ')))}" tabindex="0" role="img" aria-label="${esc(`Ficha al ${fP(x.p)}. Falta: ${faltantes(x.f).join(', ')}`)}"><span style="width:${(x.p * 100).toFixed(0)}%"></span></span><small>${fP(x.p)}</small>` },
+      { k: 'rev', l: 'Por revisar', v: x => x.f?.porRevisar ? 0 : DES.has(x.c.id) ? 1 : 2, html: x => [x.f?.porRevisar && badge('Por revisar', 'info'), DES.has(x.c.id) && `<span class="badge warn" data-tip="${esc(esc('Cambió en Coursebox el ' + fDate(DES.get(x.c.id))))}" tabindex="0">Cambió en Coursebox</span>`].filter(Boolean).join(' ') },
       { k: 'upd', l: 'Actualizada', v: x => x.f?._upd || x.f?.fecha || '', html: x => x.f ? fDate(x.f._upd || x.f.fecha) : '' },
       { k: 'd', l: '', html: x => x.f ? `<button class="btn secondary s" data-doc="${esc(x.c.id)}">Word</button>` : puede && puedeEditarCurso(x.c) ? `<a class="btn ghost s" href="#fichas/${encodeURIComponent(x.c.id)}">Crear</a>` : '' },
     ], { sort: 'p', onClick: e => { const b = e.target.closest('[data-doc]'); if (b) generarDocx(S.fichas.find(x => x.id === b.dataset.doc)); } });
   };
   draw(); $('#q').oninput = draw; $('#fs').onchange = draw;
+  $('#clrF').onclick = () => { $('#q').value = ''; $('#fs').value = ''; if (/[?&]f=/.test(location.hash)) history.replaceState(null, '', '#fichas'); draw(); };
   const dz = el.querySelector('.drop'); if (dz) dropZone(dz, '.pdf,.docx', subirVarios);
   const ci = $('#imp-x'); if (ci) ci.onclick = () => { ultimo = null; rerender(); };
   const cx = $('#cbres-x'); if (cx) cx.onclick = () => { ultimoCB = null; rerender(); };
@@ -162,7 +165,7 @@ async function subirWord(docs) {
       await store.save('gc_fichas', o); prev ? S.fichas[S.fichas.indexOf(prev)] = o : S.fichas.push(o);
       const hc = parseFloat(String(o.duracion).replace(',', '.'));
       res.push({ ok: true, id: c.id, codigo: o.codigo, nombre: o.nombre, nObj: o.objetivos.length, nTem: o.temario.length, nuevo, reemplazo: !!prev, falta: faltantes(o),
-        dur: c.duracion != null && hc && hc !== +c.duracion ? `La ficha dice ${o.duracion}; el catálogo tiene ${c.duracion} h. Ajusta la que no corresponda.` : '' });
+        dur: c.duracion != null && hc && hc !== +c.duracion ? `La ficha decía ${o.duracion}; se usa la duración del catálogo (${c.duracion} h). Si la correcta es la de la ficha, cámbiala en Cursos.` : '' });
     } catch (e) { console.error(e); res.push({ ok: false, archivo: x.archivo, error: e.message }); }
   }
   if (rep) toast(`${rep} ${rep === 1 ? 'archivo repetido se omitió' : 'archivos repetidos se omitieron'}.`);
@@ -214,11 +217,14 @@ export async function extraerDocx(file) {
 
 const buscarCurso = x => S.cursos.find(c => x.codigo && !/-X+$/.test(x.codigo) && c.codigo === x.codigo) || S.cursos.find(c => norm(c.nombre) === norm(x.nombre));
 
+// la duración de la ficha siempre es la del catálogo (Cursos), cuando el curso la tiene
+const durTexto = c => c?.duracion != null && c.duracion !== '' ? `${String(c.duracion).replace('.', ',')} ${+c.duracion === 1 ? 'hora' : 'horas'}` : '';
+const conDurCatalogo = f => { const c = S.cursos.find(x => x.id === f?.id); return durTexto(c) ? { ...f, duracion: durTexto(c) } : f; };
 function base(c) {
   const P = S.config.puestos || [], g = new Map();
   (c.puestos || []).forEach(p => { const k = P.find(x => x.puesto === p)?.grupo; if (!g.has(k)) g.set(k, []); g.get(k).push(p); });
   const sug = (c.puestos || []).length ? 'Personal que ocupa los puestos de ' + (c.puestos.length > 10 ? [...g.keys()].filter(Boolean).map(k => 'el área de ' + k).join(', ') : c.puestos.join(', ')) + '.' : '';
-  return { id: c.id, area: c.area, nombre: c.nombre, codigo: c.codigo, revision: c.revision || 'Original', areaResp: areaResp(c.area), duracion: c.duracion != null ? `${String(c.duracion).replace('.', ',')} ${c.duracion === 1 ? 'hora' : 'horas'}` : '', perfil: sug, ...defaults(), objetivo: '', objetivos: [], temario: [] };
+  return { id: c.id, area: c.area, nombre: c.nombre, codigo: c.codigo, revision: c.revision || 'Original', areaResp: areaResp(c.area), duracion: durTexto(c), perfil: sug, ...defaults(), objetivo: '', objetivos: [], temario: [] };
 }
 
 function editor(el, id) {
@@ -233,9 +239,10 @@ function editor(el, id) {
     if (pdf.archivo === 'Coursebox') Object.assign(f, { cbId: pdf.cbId, cbVersion: pdf.actualizado || null });
     Object.assign(f, { nombre: pdf.nombre || f.nombre, codigo: pdf.codigo || f.codigo, revision: prev?.revision || pdf.revision || f.revision, objetivo: pdf.objetivo || f.objetivo || pdf.descripcion, objetivos: pdf.objetivos.length ? pdf.objetivos : f.objetivos, temario: pdf.temario.length ? pdf.temario : f.temario, fuente: pdf.archivo });
   }
+  if (durTexto(c)) f.duracion = durTexto(c);
   const edit = puedeEditarCurso(c), dis = edit ? '' : 'disabled';
   let objs = [...(f.objetivos || [])], tem = (f.temario || []).map(t => ({ ...t })), sucio = !!pdf;
-  const campo = ([k, l, cls = '', list]) => `<label class="fld ${cls.includes('full') ? 'full' : ''}"><span class="label">${l}</span>${cls.includes('ta') ? `<textarea data-k="${k}" ${dis}>${esc(f[k])}</textarea>` : `<input data-k="${k}" value="${esc(f[k])}" ${list ? `list="dl-${k}"` : ''} ${dis}>${list ? `<datalist id="dl-${k}">${list.map(o => `<option value="${o}">`).join('')}</datalist>` : ''}`}</label>`;
+  const campo = ([k, l, cls = '', list]) => k === 'duracion' && durTexto(c) ? `<label class="fld"><span class="label">${l}</span><input data-k="duracion" value="${esc(f.duracion)}" readonly><span class="hint">Sale de la duración del curso en <a href="#cursos/${encodeURIComponent(c.id)}">Cursos</a>.</span></label>` : `<label class="fld ${cls.includes('full') ? 'full' : ''}"><span class="label">${l}</span>${cls.includes('ta') ? `<textarea data-k="${k}" ${dis}>${esc(f[k])}</textarea>` : `<input data-k="${k}" value="${esc(f[k])}" ${list ? `list="dl-${k}"` : ''} ${dis}>${list ? `<datalist id="dl-${k}">${list.map(o => `<option value="${o}">`).join('')}</datalist>` : ''}`}</label>`;
   el.innerHTML = `<div class="page-title"><div><p><a href="#fichas">← Fichas técnicas</a>${cola.length > 1 ? ` · ${cola.indexOf(id) + 1} de ${cola.length} PDF leídos` : ''}</p><h2>${esc(c.nombre)}</h2><p class="lead"><span class="code" style="display:inline">${esc(c.codigo)}</span> · ${flujoBadge(c.flujo)} · <span id="estado-f">${prev ? 'guardada el ' + fDate(prev._upd || prev.fecha) : 'sin guardar'}</span></p></div>
     <div class="actions" style="margin:0">${edit ? '<button class="btn" id="save">Guardar ficha</button>' : ''}<button class="btn secondary" id="doc">Descargar Word</button>${sig ? `<a class="btn ghost" href="#fichas/${encodeURIComponent(sig)}" id="sig">Siguiente PDF →</a>` : ''}</div></div>
     ${pdf ? `<p class="msg ok">Datos tomados de <b>${esc(pdf.archivo)}</b>: ${fN(pdf.objetivos.length)} objetivos particulares y ${fN(pdf.temario.length)} temas${pdf.quitados ? ` (se omitieron ${pdf.quitados} cuestionarios o actividades)` : ''}. Revisa y guarda.${pdf.avisos.length ? '<br>' + pdf.avisos.map(esc).join('<br>') : ''}</p>` : ''}
@@ -474,6 +481,7 @@ export function fichaDeCoursebox(d, c, cbId) {
 const xesc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export async function generarDocx(f, soloBlob = false) {
   if (!f) return;
+  f = conDurCatalogo(f);
   if (!window.JSZip) return toast('No se cargó el componente para crear Word.', true);
   try {
     const zip = await JSZip.loadAsync(await (await fetch('plantillas/ficha_tecnica.docx')).arrayBuffer());

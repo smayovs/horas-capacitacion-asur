@@ -110,7 +110,7 @@ details.box summary{cursor:pointer;font-weight:600}
 #view .linkbtn,.dr-body .linkbtn{color:var(--link)}
 .linkbtn[disabled]{color:var(--muted);cursor:not-allowed;text-decoration:none}
 .sec-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}
-.sec-head h2{font-size:1.375rem}
+.sec-head :is(h2,h3){font-size:1.375rem}
 .sec-head .lead{margin:4px 0 0;max-width:72ch}
 .card-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .card-h h2,.card-h h3{margin:0}
@@ -194,10 +194,10 @@ a.tile:hover{background:var(--hover)}
 .seg.big button[aria-checked="true"][data-setest="Restringido"]{color:var(--link)}
 
 .mcols{display:grid;grid-template-columns:auto 1fr;gap:8px;height:220px}
-.mcols-y{display:flex;flex-direction:column;justify-content:space-between;font-size:.75rem;color:var(--muted);text-align:right;padding-bottom:22px;font-variant-numeric:tabular-nums}
+.mcols-y{display:flex;flex-direction:column;justify-content:space-between;font-size:.75rem;color:var(--muted);text-align:right;padding-bottom:22px;padding-top:20px;font-variant-numeric:tabular-nums}
 .mcols-y span{transform:translateY(-50%)}.mcols-y span:last-child{transform:translateY(50%)}
-.mcols-plot{position:relative;display:flex;gap:6px;align-items:stretch;padding-bottom:22px}
-.mcols-plot .gl{position:absolute;left:0;right:0;height:0;border-top:1px solid var(--grid);margin-bottom:22px}
+.mcols-plot{position:relative;display:flex;gap:6px;align-items:stretch;padding-bottom:22px;padding-top:20px}
+.mcols-plot .gl{position:absolute;left:0;right:0;height:0;border-top:1px solid var(--grid)}
 .mcols-plot .gl:first-child{border-top-color:var(--strong)}
 .mcol{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative;cursor:default;border-radius:4px;outline-offset:2px;min-width:0}
 .mcol:hover{background:var(--hover)}
@@ -216,7 +216,8 @@ a.tile:hover{background:var(--hover)}
 
 /* ===== Configuración ===== */
 .cfg{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin-top:24px;align-items:start}
-.cfg-body .sec h3{margin-bottom:6px}
+.cfg-body .sec :is(h3,h4){margin-bottom:6px}
+.cfg-body h4{font:600 1.125rem/1.25 var(--display);letter-spacing:-.02em;margin:0}
 .fuentes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
 .fuente{border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:8px}
 .f-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -618,3 +619,19 @@ body:not(.locked) .side{display:flex}
 .cb-ed{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;padding:14px 16px;border-radius:var(--r);background:var(--sunken)}
 .cb-ed .hint{display:block;margin:2px 0 0}
 .li-acc{display:inline-flex;align-items:center;gap:12px;flex:none}
+
+/* campos que salen de otro lugar (p. ej. la duración de la ficha viene de Cursos): se leen, no se editan */
+.fld input[readonly]{background:transparent;border-style:dashed;color:var(--ink-2);cursor:default}
+.fld input[readonly]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+
+/* confirmación en línea y aviso de cambios sin guardar */
+.btn.armed{background:var(--bad-fg);border-color:var(--bad-fg);color:#fff}
+.actions .hint.sucio{align-self:center;color:var(--warn-fg);font-weight:600}
+
+/* filtros: Limpiar al final de la barra; familias de correo plegables */
+.toolbar .limpiar-f{align-self:flex-end}
+summary.tipo-fh{cursor:pointer;width:max-content;padding:4px 0}
+details.tipo-fam[open]>summary.tipo-fh{margin-bottom:8px}
+
+/* Ayuda: nombres de archivo largos no desbordan la celda */
+.guia-res td{overflow-wrap:anywhere}

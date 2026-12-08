@@ -1,5 +1,5 @@
 // Personas: quién está en Coursebox, de qué empresa y puesto, qué cursos tiene y cuáles le faltan
-import { $, $$, esc, fN, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, norm, col, xlsxDownload, hoy, dropHTML, dropZone, uid, isEmail } from './util.js';
+import { $, $$, esc, fN, fP, pl, fDate, toast, table, openDrawer, closeDrawer, opts, badge, norm, col, xlsxDownload, hoy, dropHTML, dropZone, uid, isEmail, armar } from './util.js';
 import { S, store, esAdmin, IX, estadoFila, EST, nombreCompleto, esASUR, puedeVer, puedeGrupos, gruposP, gruposTodos, canalesP, canalesCB, guardarGrupo, borrarGrupo, cbUsuarios, DEMO } from './datos.js';
 import { flujoCanal } from './m-grupos.js';
 import { enCB, abrirInscribir, abrirBaja, inscribirSeleccion } from './m-inscripciones.js';
@@ -16,14 +16,16 @@ function info(p) {
 }
 
 export default function personas(el) {
-  const mg = /[?&]g=([\w:-]+)/.exec(location.hash); if (mg) { F.grupo = decodeURIComponent(mg[1]); history.replaceState(null, '', '#personas'); }
+  // enlaces profundos: #personas?g=grupo · ?p=- (sin puesto) · ?v=dup (más de una cuenta)
+  const qh = new URLSearchParams(location.hash.split('?')[1] || '');
+  if ([...qh.keys()].length) { if (qh.has('g')) F.grupo = qh.get('g'); if (qh.has('p')) F.puesto = qh.get('p'); if (qh.has('v')) F.vista = qh.get('v'); history.replaceState(null, '', '#personas'); }
   const dupIds = new Set(duplicados().flat().map(p => p.id));
   const empresas = [...new Set(S.personas.map(p => p.empresa).filter(Boolean))].sort(col.compare);
   const puestos = [...new Set(S.personas.map(p => p.puesto).filter(Boolean))].sort(col.compare);
   const nDup = duplicados().length;
   el.innerHTML = `<div class="page-title"><div><h2>Personas</h2><p class="lead">Usuarios de la plataforma con su empresa y puesto, sus cursos y los que les faltan según los puestos destinatarios de cada curso. Pulsa un nombre para ver el detalle.</p></div>
     <div class="actions" style="margin:0">${esAdmin() && !DEMO ? '<button class="btn" id="lote">Asignación de empresas o dependencias</button>' : ''}<button class="btn secondary" id="xls">Descargar Excel</button></div></div>
-    ${!S.personas.some(p => p.empresa || p.puesto) && S.personas.length ? '<p class="msg warn">Coursebox exporta la empresa y el puesto vacíos, así que esas columnas no se muestran todavía. Se llenan con las altas que generes en el portal, editando a cada persona o con <b>Asignación de empresas o dependencias</b>, que además las envía a Coursebox. Con el puesto capturado, el portal sabe qué cursos le faltan.</p>' : ''}
+    ${!S.personas.some(p => p.empresa || p.puesto) && S.personas.length ? '<p class="msg warn">Coursebox entrega la empresa y el puesto vacíos, así que esas columnas no se muestran todavía. Se llenan con las altas que generes en el portal, editando a cada persona o con <b>Asignación de empresas o dependencias</b>, que además las envía a Coursebox. Con el puesto capturado, el portal sabe qué cursos le faltan.</p>' : ''}
     <div class="toolbar">
       <label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Nombre o correo" value="${esc(F.q)}"></label>
       ${empresas.length ? `<label class="fld"><span class="label">Empresa</span><select id="fe"><option value="">Todas</option>${opts(empresas, F.empresa)}<option value="-" ${F.empresa === '-' ? 'selected' : ''}>Sin empresa</option></select></label>` : ''}
@@ -31,14 +33,15 @@ export default function personas(el) {
       <label class="fld"><span class="label">Correo</span><select id="ft">${opts([['', 'Todos'], ['asur', '@asur.com.mx'], ['ext', 'Otros dominios']], F.tipo)}</select></label>
       ${puedeGrupos() && gruposTodos().length ? `<label class="fld"><span class="label">Grupo</span><select id="fg"><option value="">Todos</option>${optsGrupos(F.grupo)}</select></label>` : ''}
       <label class="fld"><span class="label">Mostrar</span><select id="fv">${opts([['', 'Todas'], ['dup', `Con más de una cuenta (${nDup} personas, ${dupIds.size} cuentas)`], ...(puestos.length ? [['falt', 'Con cursos por inscribir']] : []), ['sin', 'Sin cursos']], F.vista)}</select></label>
+      <button type="button" class="btn ghost s limpiar-f" id="clrF" hidden>Limpiar filtros</button>
     </div>
     <div class="panel-s"><div class="sel-bar"><p class="hint" id="cuenta"></p>${puedeGrupos() ? `<div class="bulk" id="selbar" hidden><b id="nsel"></b>
       <button class="btn secondary s" id="sel-all">Seleccionar las ${'<span id="nfil"></span>'} del filtro</button>
       <label class="fld"><span class="vh">Grupo</span><select id="sel-g"><option value="">Agregar a grupo…</option>${optsGrupos('')}<option value="+">+ Nuevo grupo del portal con la selección</option></select></label>
-      ${F.grupo ? `<button class="btn ghost s" id="sel-out">${F.grupo.startsWith('cb:') ? 'Quitar del canal' : 'Quitar del grupo'}</button>` : ''}${esAdmin() && !DEMO ? '<button class="btn secondary s" id="sel-emp">Asignar empresa</button><button class="btn secondary s" id="sel-ins">Inscribir o dar de baja</button>' : ''}<button class="btn ghost s" id="sel-clr">Limpiar</button></div>` : ''}</div><div id="tabla"></div></div>`;
+      ${F.grupo ? `<button class="btn ghost s" id="sel-out">${F.grupo.startsWith('cb:') ? 'Quitar del grupo de Coursebox' : 'Quitar del grupo'}</button>` : ''}${esAdmin() && !DEMO ? '<button class="btn secondary s" id="sel-emp">Asignar empresa</button><button class="btn secondary s" id="sel-ins">Inscribir o dar de baja</button>' : ''}<button class="btn ghost s" id="sel-clr">Quitar selección</button></div>` : ''}</div><div id="tabla"></div></div>`;
   let rows = [];
   const draw = () => {
-    const q = norm(F.q);
+    const q = norm(F.q); $('#clrF').hidden = ![F.q, F.empresa, F.puesto, F.tipo, F.vista, F.grupo].some(Boolean);
     rows = S.personas.filter(p => (!q || norm(nombreCompleto(p) + ' ' + p.email).includes(q)) && (!F.empresa || (F.empresa === '-' ? !p.empresa : p.empresa === F.empresa))
       && (!F.puesto || (F.puesto === '-' ? !p.puesto : p.puesto === F.puesto)) && (!F.tipo || (F.tipo === 'asur') === esASUR(p)))
       .map(p => ({ p, ...info(p) }))
@@ -51,8 +54,8 @@ export default function personas(el) {
       { k: 'n', l: 'Persona', v: x => nombreCompleto(x.p), html: x => `<button class="cname-btn" data-id="${esc(x.p.id)}">${esc(nombreCompleto(x.p) || x.p.email)}</button><span class="code">${esc(x.p.email)}</span>${dupIds.has(x.p.id) ? ' ' + badge('Otra cuenta', 'warn') : ''}` },
       ...(empresas.length ? [{ k: 'empresa', l: 'Empresa', v: x => x.p.empresa, html: x => esc(x.p.empresa) || '<span class="muted">—</span>' }] : []),
       ...(puestos.length ? [{ k: 'puesto', l: 'Puesto', v: x => x.p.puesto, html: x => esc(x.p.puesto) || '<span class="muted">—</span>' }] : []),
-      { k: 'ins', l: 'Cursos', num: 1, v: x => x.ins.length, html: x => fN(x.ins.length) },
-      { k: 'ter', l: 'Terminados', num: 1, v: x => x.ter, html: x => fN(x.ter) },
+      { k: 'ins', l: 'Inscripciones', num: 1, v: x => x.ins.length, html: x => fN(x.ins.length) },
+      { k: 'ter', l: 'Terminadas', num: 1, v: x => x.ter, html: x => fN(x.ter) },
       ...(puestos.length ? [{ k: 'falt', l: 'Por inscribir', num: 1, v: x => x.falt.length, html: x => x.falt.length ? badge(fN(x.falt.length), 'warn') : '0' }] : []),
       ...(puedeGrupos() && gruposTodos().length ? [{ k: 'g', l: 'Grupos', v: x => gruposDe(x.p).length, html: x => gruposDe(x.p).map(g => `<span class="tag">${esc(g.nombre)}</span>`).join(' ') }] : []),
     ], { sort: 'n', onClick: e => { const b = e.target.closest('[data-id]'); if (b) abrirPersona(b.dataset.id); } });
@@ -69,10 +72,11 @@ export default function personas(el) {
     if (t.id === 'sel-g' && t.value) {
       const emails = [...SEL]; let g;
       if (t.value.startsWith('cb:')) { const c = canalesCB().find(x => 'cb:' + x.id === t.value); t.value = ''; if (c) canalDesdeSeleccion(c, S.personas.filter(p => SEL.has(p.id)), 'agregar'); return; }
-      if (t.value === '+') { const n = prompt('Nombre del grupo nuevo:'); if (!n?.trim()) { t.value = ''; return; } g = { id: 'grupo:' + uid(), nombre: n.trim(), miembros: [], creado: hoy(), por: S.me.email }; }
+      if (t.value === '+') { const n = 'Grupo nuevo ' + (gruposP().length + 1); g = { id: 'grupo:' + uid(), nombre: n, miembros: [], creado: hoy(), por: S.me.email }; }
       else g = { ...gruposP().find(x => x.id === t.value) };
       const antes = (g.miembros || []).length; g.miembros = [...new Set([...(g.miembros || []), ...emails])];
-      try { await guardarGrupo(g); toast(`${fN(g.miembros.length - antes)} personas agregadas a “${g.nombre}”.`); SEL = new Set(); rerender(); } catch (x) { toast('No se pudo guardar: ' + x.message, true); }
+      const esNuevo = t.value === '+';
+      try { await guardarGrupo(g); SEL = new Set(); rerender(); if (esNuevo) { abrirGrupo(g.id); document.getElementById('g-n')?.select(); toast(`Grupo creado con ${pl(g.miembros.length, "persona", "personas")}. Ponle nombre y pulsa Guardar grupo.`); } else toast(`${fN(g.miembros.length - antes)} personas agregadas a “${g.nombre}”.`); } catch (x) { toast('No se pudo guardar: ' + x.message, true); }
     }
   });
   el.addEventListener('click', async e => {
@@ -84,12 +88,13 @@ export default function personas(el) {
     if (t.closest('#sel-out') && F.grupo.startsWith('cb:')) { const c = canalesCB().find(x => 'cb:' + x.id === F.grupo); if (c) canalDesdeSeleccion(c, S.personas.filter(p => SEL.has(p.id)), 'quitar'); return; }
     if (t.closest('#sel-out')) { const g = { ...gruposP().find(x => x.id === F.grupo) }; g.miembros = (g.miembros || []).filter(m => !SEL.has(m)); try { await guardarGrupo(g); toast('Quitadas del grupo.'); SEL = new Set(); rerender(); } catch (x) { toast(x.message, true); } }
   });
-  if (F.grupo && puedeGrupos()) { const g = gruposTodos().find(x => x.id === F.grupo); if (g) { const h = document.createElement('div'); h.className = 'msg g-sel'; h.innerHTML = `${g.cb ? 'Canal de Coursebox' : 'Grupo'} <b>${esc(g.nombre)}</b>${g.descripcion ? ' · ' + esc(g.descripcion) : ''} · ${fN((g.miembros || []).length)} personas <span class="actions" style="margin:0;display:inline-flex">${g.cb ? `<a class="btn secondary s" href="#grupos?c=${esc(g.cbId)}">Gestionar canal</a>` : `<button class="btn secondary s" data-ged="${esc(g.id)}">Editar grupo</button>`}${puedeVer('correos') ? `<button class="btn secondary s" data-gmail="${esc(g.id)}">Correo al grupo</button>` : ''}</span>`; $('.toolbar', el).before(h);
+  if (F.grupo && puedeGrupos()) { const g = gruposTodos().find(x => x.id === F.grupo); if (g) { const h = document.createElement('div'); h.className = 'msg g-sel'; h.innerHTML = `${g.cb ? 'Grupo de Coursebox' : 'Grupo del portal'} <b>${esc(g.nombre)}</b>${g.descripcion ? ' · ' + esc(g.descripcion) : ''} · ${fN((g.miembros || []).length)} personas <span class="actions" style="margin:0;display:inline-flex">${g.cb ? `<a class="btn secondary s" href="#grupos?c=${esc(g.cbId)}">Gestionar grupo</a>` : `<button class="btn secondary s" data-ged="${esc(g.id)}">Editar grupo</button>`}${puedeVer('correos') ? `<button class="btn secondary s" data-gmail="${esc(g.id)}">Correo al grupo</button>` : ''}</span>`; $('.toolbar', el).before(h);
     h.onclick = ev => { if (ev.target.closest('[data-ged]')) abrirGrupo(g.id); if (ev.target.closest('[data-gmail]')) { sessionStorage.setItem('gc-correo-preset', JSON.stringify({ tipo: 'aviso', cursos: [], grupos: [g.id] })); location.hash = 'correos'; } }; } }
   const bind = (id, k) => $('#' + id)?.addEventListener('input', e => { F[k] = e.target.value; draw(); });
+  $('#clrF').onclick = () => { Object.assign(F, { q: '', empresa: '', puesto: '', tipo: '', vista: '', grupo: '' }); rerender(); };
   bind('q', 'q'); bind('fe', 'empresa'); bind('fp', 'puesto'); bind('ft', 'tipo'); bind('fv', 'vista'); if ($('#fg')) $('#fg').addEventListener('input', e => { F.grupo = e.target.value; rerender(); });
   if ($('#lote')) $('#lote').onclick = loteEmpresa;
-  $('#xls').onclick = () => xlsxDownload('Personas_' + hoy() + '.xlsx', { Personas: [['Nombre(s)', 'Apellido(s)', 'Correo', 'Empresa', 'Puesto', 'Grupo empresarial', 'Área de la persona', 'No. TIA', 'Cursos', 'Terminados', 'Cursos por inscribir', 'Grupos del portal'],
+  $('#xls').onclick = () => xlsxDownload('Personas_' + hoy() + '.xlsx', { Personas: [['Nombre(s)', 'Apellido(s)', 'Correo', 'Empresa', 'Puesto', 'Grupo de Coursebox (por empresa)', 'Área de la persona', 'No. TIA', 'Inscripciones', 'Terminadas', 'Cursos por inscribir', 'Grupos del portal'],
     ...rows.map(x => [x.p.nombre, x.p.apellidos, x.p.email, x.p.empresa, x.p.puesto, x.p.grupo, x.p.area, x.p.tia, x.ins.length, x.ter, x.falt.map(c => c.codigo || c.nombre).join(', '), gruposDe(x.p).map(g => g.nombre).join(', ')])] });
 }
 
@@ -111,7 +116,7 @@ export function abrirPersona(id) {
       ${esAdmin() ? '<div class="actions full"><button class="btn" type="submit">Guardar</button></div>' : ''}
     </form>
     <section class="sec"><h3>Cursos (${fN(ins.length)})</h3>${ins.length ? `<ul class="list-plain">${ins.map(x => { const c = cursoDe(x.curso), e = estadoFila(x); return `<li><span>${esc(c ? (c.codigo + ' ' + c.nombre) : x.curso.replace(/^rep:/, ''))}<br><small class="muted">Inscrito ${fDate(x.i)}${x.fin ? ' · terminó ' + fDate(x.fin) : ''}</small></span><span class="li-acc">${badge(EST[e] + (e === 'P' ? ' ' + fP(x.p) : ''), { T: 'ok', P: 'warn', S: '' }[e])}${esAdmin() && enCB(c) ? `<button type="button" class="linkbtn" data-baja="${esc(c.id)}">Dar de baja</button>` : ''}</span></li>`; }).join('')}</ul>` : '<p class="hint">Sin inscripciones en el reporte de Coursebox.</p>'}</section>
-    <section class="sec"><h3>Le corresponden por su puesto y no está inscrito (${fN(falt.length)})</h3>${!p.puesto ? '<p class="hint">Captura el puesto para saber qué cursos le corresponden.</p>' : falt.length ? `<ul class="list-plain">${falt.map(c => `<li><span>${esc(c.codigo + ' ' + c.nombre)}</span><span class="li-acc">${badge(c.tipo === 'Normativo' ? 'Normativo' : 'No normativo', c.tipo === 'Normativo' ? 'bad' : '')}${esAdmin() && enCB(c) ? `<button type="button" class="linkbtn" data-insc="${esc(c.id)}">Inscribir</button>` : ''}</span></li>`).join('')}</ul>${puedeVer('correos') ? '<div class="actions"><button class="btn secondary s" id="p-mail">Correo de invitación</button></div>' : ''}` : '<p class="hint">Está inscrito en todos los cursos de su puesto.</p>'}</section>`,
+    <section class="sec"><h3>Le corresponden por su puesto y no está inscrito (${fN(falt.length)})</h3>${!p.puesto ? '<p class="hint">Captura el puesto para saber qué cursos le corresponden.</p>' : falt.length ? `<ul class="list-plain">${falt.map(c => `<li><span>${esc(c.codigo + ' ' + c.nombre)}</span><span class="li-acc">${badge(c.tipo === 'Normativo' ? 'Normativo' : 'No normativo', c.tipo === 'Normativo' ? 'info' : '')}${esAdmin() && enCB(c) ? `<button type="button" class="linkbtn" data-insc="${esc(c.id)}">Inscribir</button>` : ''}</span></li>`).join('')}</ul>${puedeVer('correos') ? '<div class="actions"><button class="btn secondary s" id="p-mail">Correo de invitación</button></div>' : ''}` : '<p class="hint">Está inscrito en todos los cursos de su puesto.</p>'}</section>`,
     body => {
       body.addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) abrirPersona(b.dataset.id);
         const bj = e.target.closest('[data-baja]'); if (bj) abrirBaja(cursoDe(bj.dataset.baja), [p.email]);
@@ -266,7 +271,7 @@ async function previaCoursebox(lista, o, btn) {
     const ok = fin.filter(r => r.enviado), mal = fin.filter(r => r.encontrado && r.cambia && !r.enviado);
     o.innerHTML = `<p class="msg ${mal.length ? 'warn' : 'ok'}"><b>${fN(ok.length)} ${ok.length === 1 ? 'persona actualizada' : 'personas actualizadas'} en Coursebox.</b>${mal.length ? ` ${fN(mal.length)} no se pudieron actualizar.` : ''}</p>
       ${mal.length ? `<ul class="list-plain">${mal.map(r => `<li><span>${esc(r.email)}<br><small class="muted">${esc(r.error || '')}</small></span></li>`).join('')}</ul>` : ''}
-      <p class="hint">Para confirmarlo, descarga la lista de usuarios en Coursebox (pestaña Usuarios, botón de descarga): las columnas Empresa o Dependencia y Puesto ya deben venir llenas.</p>`;
+      <p class="hint">Para confirmarlo, revisa a la persona en Coursebox (pestaña Usuarios): Empresa o Dependencia y Puesto ya deben venir llenos. El portal lo verá con la consulta de mañana.</p>`;
     toast(`${fN(ok.length)} personas actualizadas en Coursebox.`, !!mal.length);
   };
 }
@@ -275,14 +280,14 @@ const gruposDe = p => puedeGrupos() ? gruposTodos().filter(g => (g.miembros || [
 // opciones de grupo: canales de Coursebox (Administrador) y grupos del portal
 function optsGrupos(sel) {
   const cb = esAdmin() ? canalesP() : [], pg = gruposP();
-  return (cb.length ? `<optgroup label="Canales de Coursebox">${opts(cb.map(g => [g.id, g.nombre]), sel)}</optgroup>` : '')
+  return (cb.length ? `<optgroup label="Grupos de Coursebox">${opts(cb.map(g => [g.id, g.nombre]), sel)}</optgroup>` : '')
     + (pg.length ? (cb.length ? `<optgroup label="Grupos del portal">${opts(pg.map(g => [g.id, g.nombre]), sel)}</optgroup>` : opts(pg.map(g => [g.id, g.nombre]), sel)) : '');
 }
 // agregar o quitar a las seleccionadas de un canal de Coursebox (con vista previa y confirmación)
 function canalDesdeSeleccion(c, lista, op) {
   const ag = op === 'agregar';
-  openDrawer(`${ag ? 'Agregar a' : 'Quitar de'} “${c.nombre}”`, `${fN(lista.length)} ${lista.length === 1 ? 'persona seleccionada' : 'personas seleccionadas'} · canal de Coursebox`, `
-    <p class="hint">${ag ? 'Se agregan al canal en Coursebox.' : 'Se quitan del canal en Coursebox.'} Primero se consulta qué cambia; no se aplica nada hasta que confirmes.</p>
+  openDrawer(`${ag ? 'Agregar a' : 'Quitar de'} “${c.nombre}”`, `${fN(lista.length)} ${lista.length === 1 ? 'persona seleccionada' : 'personas seleccionadas'} · grupo de Coursebox`, `
+    <p class="hint">${ag ? 'Se agregan al grupo en Coursebox.' : 'Se quitan del grupo en Coursebox.'} Primero se consulta qué cambia; no se aplica nada hasta que confirmes.</p>
     <div class="actions"><button type="button" class="btn" id="cs-rev">Revisar en Coursebox</button></div>
     <div id="cs-res" role="status" aria-live="polite"></div>
     <details class="box"><summary>Personas seleccionadas</summary><ul class="list-plain">${lista.map(p => `<li><span>${esc(nombreCompleto(p) || p.email)}<br><small class="muted">${esc(p.email)}</small></span></li>`).join('')}</ul></details>`, body => {
@@ -318,6 +323,6 @@ export function abrirGrupo(id) {
       e.preventDefault(); g.nombre = $('#g-n', body).value.trim(); g.descripcion = $('#g-d', body).value.trim(); if (!g.nombre) return toast('Ponle nombre al grupo.', true);
       try { await guardarGrupo(g); toast('Grupo guardado.'); F.grupo = g.id; closeDrawer(); rerender(); } catch (x) { toast('No se pudo guardar: ' + x.message, true); }
     };
-    const d = $('#g-del', body); if (d) d.onclick = async () => { if (!d.classList.contains('armed')) { d.classList.add('armed'); d.textContent = 'Pulsa otra vez para eliminar'; return; } try { await borrarGrupo(g.id); if (F.grupo === g.id) F.grupo = ''; toast('Grupo eliminado.'); closeDrawer(); rerender(); } catch (x) { toast(x.message, true); } };
+    const d = $('#g-del', body); if (d) d.onclick = async () => { if (!armar(d, 'Pulsa otra vez para eliminar')) return; try { await borrarGrupo(g.id); if (F.grupo === g.id) F.grupo = ''; toast('Grupo eliminado.'); closeDrawer(); rerender(); } catch (x) { toast(x.message, true); } };
   });
 }

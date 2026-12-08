@@ -1,5 +1,5 @@
 // Usuarios y permisos: perfiles, áreas, módulos por perfil y excepciones por persona
-import { $, $$, esc, fN, fDate, toast, openDrawer, closeDrawer, opts, badge, isEmail, col, areaNombre } from './util.js';
+import { $, $$, esc, fN, fDate, toast, openDrawer, closeDrawer, opts, badge, isEmail, col, areaNombre, armar } from './util.js';
 import { S, store, MODULOS, ROLES, PERMISOS_BASE, permisos, DOMAIN } from './datos.js';
 import { rerender } from './m-inicio.js';
 
@@ -10,7 +10,7 @@ export default async function usuarios(el) {
   el.innerHTML = '<p class="lead">Cargando usuarios…</p>';
   try { S.perfiles = await store.perfiles(); } catch (e) { el.innerHTML = `<p class="msg bad">No se pudo cargar la lista: ${esc(e.message)}</p>`; return; }
   if (!S.perfiles.length && S.me) S.perfiles = [{ ...S.me }];
-  el.innerHTML = `<div class="sec-head"><div><h2>Usuarios del portal</h2><p class="lead">Quién entra, con qué perfil y qué áreas. Gerentes y Expertos solo ven y editan los cursos de sus áreas. La primera vez, cada persona activa su acceso con un código que generas aquí.</p></div>
+  el.innerHTML = `<div class="sec-head"><div><h3>Usuarios del portal</h3><p class="lead">Quién entra, con qué perfil y qué áreas. Gerentes y Expertos solo ven y editan los cursos de sus áreas. La primera vez, cada persona activa su acceso con un código que generas aquí.</p></div>
     <button class="btn" id="nuevo">Agregar usuario</button></div>
     <div id="t-u"></div>`;
   const lista = [...S.perfiles].sort((a, b) => Object.keys(ROLES).indexOf(a.rol) - Object.keys(ROLES).indexOf(b.rol) || col.compare(a.email, b.email));
@@ -29,7 +29,7 @@ export default async function usuarios(el) {
 // matriz de módulos por perfil (se muestra en Configuración)
 export function permisosUI(el) {
   const P = permisos();
-  el.innerHTML = `<div class="sec-head"><div><h2>Módulos por perfil</h2><p class="lead">Lo que ve cada perfil por defecto. El Administrador ve todo y es el único que entra a Configuración. Puedes hacer excepciones por persona en Usuarios.</p></div></div>
+  el.innerHTML = `<div class="sec-head"><div><h3>Módulos por perfil</h3><p class="lead">Lo que ve cada perfil por defecto. El Administrador ve todo y es el único que entra a Configuración. Puedes hacer excepciones por persona en Usuarios.</p></div></div>
     <div class="tw"><table class="perm"><thead><tr><th>Módulo</th>${['gerente', 'experto', 'consulta'].map(r => `<th>${ROLES[r]}</th>`).join('')}</tr></thead><tbody>
     ${MODS.map(([id, l]) => `<tr><td>${l}</td>${['gerente', 'experto', 'consulta'].map(r => `<td><input type="checkbox" data-r="${r}" data-m="${id}" ${(P[r] || []).includes(id) ? 'checked' : ''} ${id === 'inicio' ? 'disabled' : ''} aria-label="${l} para ${ROLES[r]}"></td>`).join('')}</tr>`).join('')}
     </tbody></table></div>
@@ -78,6 +78,6 @@ function editar(u) {
       catch (x) { toast(/check|constraint/i.test(x.message) ? 'La base aún no acepta ese perfil: ejecuta supabase/portal.sql.' : 'No se pudo guardar: ' + x.message, true); }
     });
     const cod = $('#u-cod', body); if (cod) cod.onclick = async () => { try { const c = await store.nuevoCodigo(u.email); const m = $('#u-msg', body); m.hidden = false; m.className = 'msg ok'; m.innerHTML = `Código de activación: <b style="font-size:1.25rem;letter-spacing:.1em">${esc(c)}</b><br>Vale 7 días. Compártelo con ${esc(u.nombre || u.email)}: entra al portal, elige “Tengo un código” y crea su contraseña.`; } catch (x) { toast(x.message, true); } };
-    const del = $('#u-del', body); if (del) del.onclick = async () => { if (!del.classList.contains('armed')) { del.classList.add('armed'); del.textContent = 'Pulsa otra vez para quitar el acceso'; return; } try { await store.delPerfil(u.email); toast('Acceso retirado.'); closeDrawer(); rerender(); } catch (x) { toast(x.message, true); } };
+    const del = $('#u-del', body); if (del) del.onclick = async () => { if (!armar(del, 'Pulsa otra vez para quitar el acceso')) return; try { await store.delPerfil(u.email); toast('Acceso retirado.'); closeDrawer(); rerender(); } catch (x) { toast(x.message, true); } };
   });
 }

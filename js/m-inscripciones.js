@@ -1,12 +1,12 @@
 // Inscripciones y datos de los cursos en Coursebox (solo Administrador): inscribir, dar de baja y editar el curso.
 // Siempre con vista previa y confirmación; nada se cambia en Coursebox sin que el Administrador lo apruebe.
 import { $, esc, fN, fP, toast, openDrawer, opts, badge, norm, col, isEmail } from './util.js';
-import { S, IX, estadoFila, EST, nombreCompleto, canalesCB, cbInscripcion, cbCurso, cbCursoEditar } from './datos.js';
+import { S, IX, estadoFila, EST, nombreCompleto, canalesCB, cbInscripcion, cbCurso, cbCursoEditar, vinculado } from './datos.js';
 
 const pl = (n, s, p) => `${fN(n)} ${n === 1 ? s : p}`;
 const persona = e => S.personas.find(p => p.email === e);
 const nomDe = e => { const p = persona(e); return p ? nombreCompleto(p) || e : e; };
-export const enCB = c => !!c?.cbId;
+export const enCB = vinculado; // alias: acciones que necesitan el id de Coursebox
 // fila del reporte de avance de esa persona en ese curso (si ya está inscrita)
 const filaDe = (c, e) => (IX.porCurso.get(c.id) || []).find(f => (f.e || '').toLowerCase() === e);
 // personas de los puestos destinatarios que aún no están inscritas
@@ -56,7 +56,7 @@ export async function flujoInscripcion(c, inscribir, baja, o, btn, alTerminar) {
     const okI = ok.filter(r => r.op === 'inscribir').length, okB = ok.filter(r => r.op === 'baja').length;
     o.innerHTML = `<p class="msg ${mal.length ? 'warn' : 'ok'}"><b>${[okI ? pl(okI, 'persona inscrita', 'personas inscritas') : '', okB ? pl(okB, 'persona dada de baja', 'personas dadas de baja') : ''].filter(Boolean).join(' y ') || 'Sin cambios'}</b> en Coursebox.${mal.length ? ` ${pl(mal.length, 'cambio no se pudo aplicar', 'cambios no se pudieron aplicar')}.` : ''}</p>
       ${mal.length ? `<ul class="list-plain">${mal.map(r => `<li><span>${esc(r.email)}<br><small class="muted">${esc(r.error || '')}</small></span></li>`).join('')}</ul>` : ''}
-      <p class="hint">Los inscritos y el avance del portal se actualizan con el siguiente reporte de Coursebox (Horas › Actualizar).</p>`;
+      <p class="hint">Los inscritos y el avance del portal se actualizan con el siguiente reporte de Coursebox (Configuración › Fuentes de datos o Horas › Subir reporte).</p>`;
     toast(`“${c.nombre}”: ${[okI ? pl(okI, 'inscrita', 'inscritas') : '', okB ? pl(okB, 'baja', 'bajas') : ''].filter(Boolean).join(' y ') || 'sin cambios'}${mal.length ? ` · ${fN(mal.length)} con error` : ''}.`, !!mal.length);
     alTerminar?.(ok, mal);
   };
@@ -75,13 +75,13 @@ export function abrirInscribir(c, preset = []) {
       <div class="pw-row"><label class="fld grow"><span class="vh">Buscar persona</span><input id="i-q" list="dl-i" placeholder="Nombre o correo" autocomplete="off"></label><button type="button" class="btn secondary s" id="i-add">Agregar</button></div>
       <datalist id="dl-i">${S.personas.filter(p => !ins.has(p.email)).map(p => `<option value="${esc(p.email)}">${esc(nombreCompleto(p))}</option>`).join('')}</datalist>
       <div class="pw-row" style="margin-top:8px">
-        ${cs.length ? `<label class="fld"><span class="vh">Canal</span><select id="i-can"><option value="">Todo un canal…</option>${opts(cs.map(x => [x.id, `${x.nombre} (${x.miembros.length})`]))}</select></label>` : ''}
+        ${cs.length ? `<label class="fld"><span class="vh">Grupo de Coursebox</span><select id="i-can"><option value="">Todo un grupo de Coursebox…</option>${opts(cs.map(x => [x.id, `${x.nombre} (${x.miembros.length})`]))}</select></label>` : ''}
         ${empresas.length ? `<label class="fld"><span class="vh">Empresa</span><select id="i-emp"><option value="">Toda una empresa…</option>${opts(empresas)}</select></label>` : ''}
         ${puestos.length ? `<label class="fld"><span class="vh">Puesto</span><select id="i-pue"><option value="">Todo un puesto…</option>${opts(puestos)}</select></label>` : ''}</div>
       <details class="box"><summary>Pegar varios correos</summary><textarea id="i-paste" style="min-height:70px;margin-top:8px" placeholder="correo1@asur.com.mx; correo2@empresa.com"></textarea><div class="actions" style="margin-top:8px"><button type="button" class="btn secondary s" id="i-pp">Agregar correos</button></div></details>
     </section>
     <section class="sec"><h3 id="i-cnt"></h3><ul class="list-plain" id="i-l"></ul>
-      <div class="actions"><button type="button" class="btn" id="i-rev">Revisar en Coursebox</button><button type="button" class="btn ghost s" id="i-clr">Vaciar</button></div>
+      <div class="actions"><button type="button" class="btn" id="i-rev">Revisar en Coursebox</button><button type="button" class="btn ghost s" id="i-clr">Quitar todas</button></div>
       <div id="i-res" role="status" aria-live="polite"></div></section>`, body => {
     const pinta = () => {
       $('#i-cnt', body).textContent = `Por inscribir (${fN(lista.size)})`;
@@ -98,7 +98,7 @@ export function abrirInscribir(c, preset = []) {
     sel('#i-emp', v => S.personas.filter(p => p.empresa === v).map(p => p.email));
     sel('#i-pue', v => S.personas.filter(p => p.puesto === v).map(p => p.email));
     $('#i-pp', body).onclick = () => { const n = sumar($('#i-paste', body).value.split(/[\s,;]+/)); $('#i-paste', body).value = ''; toast(`${pl(n, 'correo agregado', 'correos agregados')}.`); };
-    $('#i-clr', body).onclick = () => { lista.clear(); pinta(); };
+    $('#i-clr', body).onclick = () => { const antes = new Set(lista); lista.clear(); pinta(); if (antes.size) toast(`${antes.size} quitadas de la lista.`, false, { label: 'Deshacer', fn: () => { antes.forEach(x => lista.add(x)); pinta(); } }); };
     body.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) { lista.delete(x.dataset.x); pinta(); } });
     $('#i-rev', body).onclick = () => flujoInscripcion(c, [...lista], [], $('#i-res', body), $('#i-rev', body), null);
   });

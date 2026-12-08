@@ -40,7 +40,7 @@ export default async function altas(el) {
   el.innerHTML = `<div class="page-title"><div><h2>Altas en Coursebox</h2><p class="lead">${esAdmin() ? 'Junta las plantillas que envían las empresas o captura altas individuales, revisa la validación y descarga el CSV con el formato exacto de importación de Coursebox, un archivo por grupo.' : 'Prepara la lista de personas a dar de alta y envíala como solicitud al equipo de administración del portal.'}</p></div>
     <div class="actions" style="margin:0"><a class="btn secondary" href="plantillas/Plantilla_Alta_Capacitacion_ASUR.xlsx" download>Plantilla para empresas</a></div></div>
     <div class="grid2" style="margin-top:20px">
-      <section class="panel-s"><h2>1 · Agregar personas</h2>
+      <section class="panel-s"><h2>1. Agregar personas</h2>
         <div class="stack-v" style="margin-top:12px">
           ${dropHTML('Plantillas de empresas (.xlsx)', 'Plantilla_Alta_Capacitacion_ASUR llenas; puedes soltar varias a la vez.', '.xlsx', true)}${guiaHTML('altas')}
           <details class="box"><summary>Pegar desde Excel</summary>
@@ -59,11 +59,11 @@ export default async function altas(el) {
           <datalist id="dl-emp">${cat.map(x => `<option value="${esc(x.empresa)}">`).join('')}<option value="Aeropuerto de Cancún (ASUR)"></datalist>
           <datalist id="dl-pue">${[...new Set((S.config.puestos || []).map(p => p.puesto))].map(p => `<option value="${esc(p)}">`).join('')}</datalist>
         </div></section>
-      <section class="panel-s"><h2>2 · Opciones del archivo</h2>
+      <section class="panel-s"><h2>2. Opciones del archivo</h2>
         <div class="form-grid" style="margin-top:12px">
           <label class="fld full"><span class="label">Contraseña</span><select id="o-pwm">${opts([['ninguna', 'Sin contraseña (cada quien entra con enlace o la crea)'], ['generica', 'Contraseña genérica para todos']], O.pwModo)}</select></label>
           <div class="full" id="pw-box" ${O.pwModo === 'generica' ? '' : 'hidden'}>
-            <div class="pw-row"><label class="fld"><span class="label">Contraseña genérica</span><input id="o-pw" type="text" autocomplete="off" spellcheck="false" value="${esc(PW)}"></label><button class="btn secondary" type="button" id="o-gen">Generar</button></div>
+            <div class="pw-row"><label class="fld"><span class="label">Contraseña genérica</span><input id="o-pw" type="password" autocomplete="off" spellcheck="false" value="${esc(PW)}"></label><button class="btn ghost" type="button" id="o-ver" aria-pressed="false">Mostrar</button><button class="btn secondary" type="button" id="o-gen">Generar</button></div>
             <ul class="pw-rules" id="pw-rules"></ul>
             <label class="check"><input type="checkbox" id="o-rec" ${O.recordar ? 'checked' : ''}> Recordarla en este navegador (no se guarda en el portal)</label>
             <p class="hint">Se escribe en la columna “Password (optional)”. Pide en el correo de bienvenida que la cambien al primer ingreso.</p>
@@ -91,6 +91,7 @@ export default async function altas(el) {
   reglas();
   $('#o-pwm').onchange = e => { O.pwModo = e.target.value; $('#pw-box').hidden = O.pwModo !== 'generica'; saveO(); drawLote(); };
   $('#o-pw').oninput = e => { PW = e.target.value; reglas(); saveO(); drawLote(); };
+  $('#o-ver').onclick = e => { const i = $('#o-pw'), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; e.target.textContent = ver ? 'Ocultar' : 'Mostrar'; e.target.setAttribute('aria-pressed', ver); };
   $('#o-gen').onclick = () => { PW = generarPw(); $('#o-pw').value = PW; reglas(); saveO(); drawLote(); };
   $('#o-rec').onchange = e => { O.recordar = e.target.checked; saveO(); };
   [['o-conf', 'confirm'], ['o-head', 'headline'], ['o-send', 'send'], ['o-terms', 'terms']].forEach(([id, k]) => $('#' + id).onchange = e => { O[k] = e.target.value; saveO(); drawLote(); });
@@ -112,12 +113,12 @@ export default async function altas(el) {
   });
 
   async function drawLote() {
-    const box = $('#lote'); if (!lote || !lote.filas.length) { box.innerHTML = '<h2>3 · Revisar y generar</h2><p class="hint">Agrega personas con alguna de las opciones de arriba.</p>'; return; }
+    const box = $('#lote'); if (!lote || !lote.filas.length) { box.innerHTML = '<h2>3. Revisar y generar</h2><p class="hint">Agrega personas con alguna de las opciones de arriba.</p>'; return; }
     const v = validar(lote.filas, cat), err = v.filter(x => x.err.length).length, warn = v.filter(x => !x.err.length && x.warn.length).length;
     const grupos = [...new Set(v.filter(x => !x.err.length).map(x => x.grupo || 'Por definir'))].sort(col.compare);
     const pwMal = O.pwModo === 'generica' && !pwValida(PW);
-    box.innerHTML = `<div class="page-title" style="padding:0"><div><h2>3 · Revisar y generar</h2><p class="lead">${pl(v.length, 'fila', 'filas')} · <b>${fN(v.length - err)}</b> ${v.length - err === 1 ? 'lista' : 'listas'} · ${err ? `<span style="color:var(--bad-fg)">${pl(err, 'fila con error', 'filas con error')} (no se incluyen; corrígelas en la tabla)</span>` : 'sin errores'}${warn ? ` · ${fN(warn)} con aviso` : ''} · Grupos: ${grupos.map(esc).join(', ') || '—'}</p></div>
-      <div class="actions" style="margin:0">${esAdmin() ? `<button class="btn" id="gen" ${pwMal || err === v.length ? 'disabled' : ''}>Descargar CSV${O.porGrupo && grupos.length > 1 ? ` (${grupos.length})` : ''}</button>` : `<button class="btn" id="sol">Enviar solicitud de alta</button>`}<button class="btn ghost" id="limpiar">Vaciar</button></div></div>
+    box.innerHTML = `<div class="page-title" style="padding:0"><div><h2>3. Revisar y generar</h2><p class="lead">${pl(v.length, 'fila', 'filas')} · <b>${fN(v.length - err)}</b> ${v.length - err === 1 ? 'lista' : 'listas'} · ${err ? `<span style="color:var(--bad-fg)">${pl(err, 'fila con error', 'filas con error')} (no se incluyen; corrígelas en la tabla)</span>` : 'sin errores'}${warn ? ` · ${fN(warn)} con aviso` : ''} · Grupos: ${grupos.map(esc).join(', ') || '—'}</p></div>
+      <div class="actions" style="margin:0">${esAdmin() ? `<button class="btn" id="gen" ${pwMal || err === v.length ? 'disabled' : ''}>Descargar CSV${O.porGrupo && grupos.length > 1 ? ` (${grupos.length})` : ''}</button>` : `<button class="btn" id="sol">Enviar solicitud de alta</button>`}<button class="btn ghost" id="limpiar">Quitar todas las filas</button></div></div>
       ${pwMal ? '<p class="msg bad">La contraseña genérica no cumple los requisitos de Coursebox.</p>' : ''}
       <label class="fld" style="max-width:420px;margin-top:12px"><span class="label">Nombre del lote</span><input id="l-tit" value="${esc(lote.titulo || (lote.fuentes.join(', ').slice(0, 60) || 'Lote ' + hoy()))}"></label>
       <div class="tw alta-t" style="margin-top:12px"><table><thead><tr><th>#</th><th>Validación</th><th>Nombre(s)</th><th>Apellido(s)</th><th>Correo</th><th>Puesto</th><th>Empresa</th><th>Grupo</th><th><span class="vh">Quitar</span></th></tr></thead><tbody>
@@ -127,7 +128,7 @@ export default async function altas(el) {
     box.oninput = e => { const i = e.target.dataset.i; if (i == null) { if (e.target.id === 'l-tit') lote.titulo = e.target.value; return; } lote.filas[+i][e.target.dataset.k] = e.target.value; clearTimeout(drawLote.t); drawLote.t = setTimeout(() => { const f = document.activeElement; const sel = f?.dataset?.i != null ? `[data-i="${f.dataset.i}"][data-k="${f.dataset.k}"]` : null; drawLote().then(() => { if (sel) { const n = $(sel); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } }); }, 700); };
     box.onclick = async e => {
       const rm = e.target.closest('[data-rm]'); if (rm) { const i = +rm.dataset.rm, [f] = lote.filas.splice(i, 1); drawLote(); toast('Fila quitada.', false, { label: 'Deshacer', fn: () => { lote.filas.splice(i, 0, f); drawLote(); } }); return; }
-      if (e.target.closest('#limpiar')) { const antes = lote; lote = null; drawLote(); toast(`Lote vaciado (${pl(antes.filas.length, 'fila', 'filas')}).`, false, { label: 'Deshacer', fn: () => { lote = antes; drawLote(); } }); return; }
+      if (e.target.closest('#limpiar')) { const antes = lote; lote = null; drawLote(); toast(`Filas quitadas (${pl(antes.filas.length, 'fila', 'filas')}).`, false, { label: 'Deshacer', fn: () => { lote = antes; drawLote(); } }); return; }
       if (e.target.closest('#gen')) await generar(v.filter(x => !x.err.length));
       if (e.target.closest('#sol')) await guardarLote('Solicitado', v.filter(x => !x.err.length));
     };

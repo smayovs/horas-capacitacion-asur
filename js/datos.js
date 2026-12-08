@@ -9,8 +9,8 @@ export const DEMO = false;
 
 // ---------- módulos y permisos ----------
 export const MODULOS = [
-  ['inicio', 'Inicio'], ['cursos', 'Cursos'], ['aprobacion', 'Aprobación'], ['fichas', 'Fichas'],
-  ['personas', 'Personas'], ['altas', 'Altas'], ['correos', 'Correos'], ['horas', 'Horas'], ['config', 'Configuración'],
+  ['inicio', 'Inicio'], ['cursos', 'Cursos'], ['aprobacion', 'Aprobación'], ['fichas', 'Fichas técnicas'],
+  ['personas', 'Personas'], ['altas', 'Altas en Coursebox'], ['correos', 'Correos'], ['horas', 'Horas de capacitación'], ['config', 'Configuración'],
 ];
 export const ROLES = { admin: 'Administrador', gerente: 'Gerente', experto: 'Experto', consulta: 'Consulta' };
 export const PERMISOS_BASE = {
@@ -21,10 +21,13 @@ export const PERMISOS_BASE = {
 export const S = { me: null, cursos: [], fichas: [], personas: [], altas: [], correos: [], config: {}, reporte: null, perfiles: [] };
 
 export const esAdmin = () => S.me?.rol === 'admin';
-// curso planeado = está en la Matriz pero aún no existe en Coursebox (backlog). Existe en Coursebox si la consulta diaria
-// lo encontró (cbId), si ya tiene inscritos en el reporte, o si su estado o su etapa de aprobación ya avanzaron.
+// enCoursebox: el curso ya existe en la plataforma (decide En Coursebox vs Planeados en todo el portal). Existe si la
+// consulta diaria lo encontró (cbId), si ya tiene inscritos en el reporte, o si su estado o su etapa de aprobación ya avanzaron.
+// vinculado: además sabemos su id en Coursebox, así que se puede inscribir, editar o enviar horas desde el portal.
+// planeado: aún no existe en Coursebox (backlog del catálogo).
 export const enCoursebox = c => !!c.cbId || (c.estado && c.estado !== 'Borrador') || (c.flujo && c.flujo !== 'Borrador') || IX.porCurso.has(c.id);
 export const planeado = c => !enCoursebox(c);
+export const vinculado = c => !!c?.cbId;
 export const permisos = () => ({ ...PERMISOS_BASE, ...(S.config.permisos || {}) });
 export function puedeVer(mod, me = S.me) {
   if (!me) return false;
@@ -201,6 +204,14 @@ export function indexar() {
     filas.forEach(f => { const e = (f.e || '').toLowerCase(); if (!e) return; if (!IX.porCorreo.has(e)) IX.porCorreo.set(e, []); IX.porCorreo.get(e).push({ curso: key, ...f }); });
   }
 }
+// totales del reporte calculados igual que Horas: un curso que viene dos veces cuenta una sola vez por persona
+export function resumenReporte(rep = S.reporte) {
+  const m = new Map();
+  for (const c of rep?.cursos || []) { const k = c.id || norm(c.nombre); if (!m.has(k)) m.set(k, new Map()); const x = m.get(k); (c.filas || []).forEach(f => { const e = (f.e || f.n).toLowerCase(); if (!x.has(e)) x.set(e, f); }); }
+  let ins = 0, ter = 0; for (const x of m.values()) for (const f of x.values()) { ins++; if (estadoFila(f) === 'T') ter++; }
+  const bruto = (rep?.cursos || []).reduce((a, c) => a + (c.filas || []).length, 0);
+  return { cursos: m.size, ins, ter, repetidas: bruto - ins };
+}
 export const estadoFila = f => (f.r === 'completed' || f.p >= 0.999) ? 'T' : (f.r === 'in_progress' || f.p > 0) ? 'P' : 'S';
 export const EST = { T: 'Terminado', P: 'En progreso', S: 'Sin iniciar' };
 // etapa del flujo: el valor guardado sigue siendo 'Borrador'; en pantalla se llama "En desarrollo" para no confundirla con el estado Borrador de Coursebox
@@ -257,19 +268,20 @@ export function parseReporte(text) {
   return { generado: new Date().toISOString(), cursos: starts.map((s, k) => parseCursoRep(rows.slice(s, k + 1 < starts.length ? starts[k + 1] : rows.length))) };
 }
 
-// prepara el reporte para publicarlo como lo hace Horas › Actualizar:
-// conserva la duración ya capturada de cada curso (si no hay, usa la del catálogo del portal) y los cursos que ya no vienen en el archivo
+// prepara el reporte para publicarlo como lo hace Horas › Subir reporte:
+// la duración sale del catálogo del portal (si el curso no está en él, se conserva la del reporte anterior); conserva los cursos que ya no vienen en el archivo
 export function prepararReporte(text, archivo) {
   const nuevo = parseReporte(text), prev = new Map((S.reporte?.cursos || []).map(c => [c.id, c]));
   const porCod = new Map(S.cursos.filter(c => c.codigo).map(c => [c.codigo.toUpperCase(), c])), porNom = new Map(S.cursos.map(c => [norm(c.nombre), c]));
   const delCatalogo = n => { const sp = splitCodigo(n); const c = (sp.codigo && !/-X+$/.test(sp.codigo) && porCod.get(sp.codigo.toUpperCase())) || porNom.get(norm(sp.nombre)) || porNom.get(norm(n)); return c?.duracion ?? ''; };
-  const cursos = nuevo.cursos.map(c => { const ex = prev.get(c.id); const d = ex && ex.duracion !== '' && ex.duracion != null ? ex.duracion : delCatalogo(c.nombre); return { ...c, duracion: d === '' || d == null ? '' : +d, nuevo: !ex }; });
+  const cursos = nuevo.cursos.map(c => { const ex = prev.get(c.id); const dc = delCatalogo(c.nombre), d = dc !== '' && dc != null ? dc : ex && ex.duracion !== '' && ex.duracion != null ? ex.duracion : ''; return { ...c, duracion: d === '' || d == null ? '' : +d, nuevo: !ex }; });
   const ids = new Set(cursos.map(c => c.id)), quedan = (S.reporte?.cursos || []).filter(c => !ids.has(c.id));
   const m = /(\d{4}-\d{2}-\d{2})/.exec(archivo || '');
   const datos = { generado: nuevo.generado, fecha: m ? m[1] : nuevo.generado.slice(0, 10), reporte: archivo || 'reporte de Coursebox', cursos: [...cursos.map(({ nuevo: _n, ...c }) => c), ...quedan] };
-  return { datos, resumen: { cursos: cursos.length, nuevos: cursos.filter(c => c.nuevo).length, sinDuracion: cursos.filter(c => c.duracion === '').map(c => c.nombre), inscripciones: cursos.reduce((s, c) => s + c.filas.length, 0), conservados: quedan.length } };
+  const rr = resumenReporte({ cursos });
+  return { datos, resumen: { cursos: rr.cursos, nuevos: new Set(cursos.filter(c => c.nuevo).map(c => c.id)).size, sinDuracion: [...new Set(cursos.filter(c => c.duracion === '').map(c => c.nombre))], inscripciones: rr.ins, repetidas: rr.repetidas, conservados: quedan.length } };
 }
-// publica el reporte para todo el portal (misma tabla que Horas › Actualizar › Publicar)
+// publica el reporte para todo el portal (misma tabla que Horas › Subir reporte › Publicar)
 export async function publicarReporte(datos) {
   if (DEMO) { await store.setReporteDemo(datos); }
   else {
