@@ -1,5 +1,5 @@
 // Grupos: los canales de Coursebox (grupos de la plataforma) y los grupos propios del portal
-import { $, esc, fN, toast, table, openDrawer, opts, badge, norm, col, isEmail } from './util.js';
+import { $, esc, fN, toast, table, openDrawer, opts, badge, norm, col, isEmail, confirmar } from './util.js';
 import { S, esAdmin, puedeVer, puedeGrupos, gruposP, canalesCB, cbCanales, cbCanal, nombreCompleto } from './datos.js';
 import { rerender } from './m-inicio.js';
 import { abrirGrupo } from './m-personas.js';
@@ -113,7 +113,7 @@ export async function flujoCanal(c, agregar, quitar, o, btn, alTerminar) {
     ${va.length ? `<div class="actions"><button type="button" class="btn" id="k-env">Aplicar ${pl(va.length, 'cambio', 'cambios')} en “${esc(c.nombre)}”</button></div>` : ''}`;
   const env = $('#k-env', o); if (!env) return;
   env.onclick = async () => {
-    if (!confirm(`En Coursebox, grupo “${c.nombre}”: ${a.length ? `se agregan ${a.length}` : ''}${a.length && q.length ? ' y ' : ''}${q.length ? `se quitan ${q.length}` : ''} ${va.length === 1 ? 'persona' : 'personas'}. Coursebox puede avisarles según la configuración del grupo. ¿Continuar?`)) return;
+    if (!await confirmar(`En Coursebox, grupo “${c.nombre}”: ${a.length ? `se agregan ${a.length}` : ''}${a.length && q.length ? ' y ' : ''}${q.length ? `se quitan ${q.length}` : ''} ${va.length === 1 ? 'persona' : 'personas'}. Coursebox puede avisarles según la configuración del grupo. ¿Continuar?`, 'Aplicar en Coursebox')) return;
     env.disabled = true;
     let fin;
     try { fin = await porLotes('enviar', c.id, a.map(r => r.email), q.map(r => r.email), (i, n) => { o.innerHTML = `<p class="msg">Aplicando en Coursebox… ${fN(Math.min(i + LOTE, n))} de ${fN(n)}.</p>`; }); }

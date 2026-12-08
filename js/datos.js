@@ -208,14 +208,25 @@ export function indexar() {
 export function resumenReporte(rep = S.reporte) {
   const m = new Map();
   for (const c of rep?.cursos || []) { const k = c.id || norm(c.nombre); if (!m.has(k)) m.set(k, new Map()); const x = m.get(k); (c.filas || []).forEach(f => { const e = (f.e || f.n).toLowerCase(); if (!x.has(e)) x.set(e, f); }); }
-  let ins = 0, ter = 0; for (const x of m.values()) for (const f of x.values()) { ins++; if (estadoFila(f) === 'T') ter++; }
+  let ins = 0, ter = 0, pro = 0; const personas = new Set();
+  for (const x of m.values()) for (const [e, f] of x) { ins++; personas.add(e); const s = estadoFila(f); if (s === 'T') ter++; else if (s === 'P') pro++; }
   const bruto = (rep?.cursos || []).reduce((a, c) => a + (c.filas || []).length, 0);
-  return { cursos: m.size, ins, ter, repetidas: bruto - ins };
+  return { cursos: m.size, ins, ter, pro, personas: personas.size, repetidas: bruto - ins };
 }
+// cómo se reparten las inscripciones del reporte: cursos del catálogo + cursos que no están en él
+export function conciliacion() {
+  const RT = resumenReporte(), cat = S.cursos.map(c => resumenCurso(c).inscritos).filter(Boolean);
+  const insCat = cat.reduce((a, n) => a + n, 0);
+  return { ...RT, insCat, cursosCat: cat.length, insFuera: Math.max(0, RT.ins - insCat), cursosFuera: IX.sinCatalogo.length };
+}
+export const textoConciliacion = (k = conciliacion()) => k.insFuera
+  ? `${k.ins.toLocaleString('es-MX')} inscripciones en ${k.cursos} cursos del reporte = ${k.insCat.toLocaleString('es-MX')} en ${k.cursosCat} cursos del catálogo + ${k.insFuera.toLocaleString('es-MX')} en ${k.cursosFuera} ${k.cursosFuera === 1 ? 'curso que no está' : 'cursos que no están'} en él`
+  : `${k.ins.toLocaleString('es-MX')} inscripciones en ${k.cursos} cursos del reporte, todos en el catálogo`;
 export const estadoFila = f => (f.r === 'completed' || f.p >= 0.999) ? 'T' : (f.r === 'in_progress' || f.p > 0) ? 'P' : 'S';
 export const EST = { T: 'Terminado', P: 'En progreso', S: 'Sin iniciar' };
 // etapa del flujo: el valor guardado sigue siendo 'Borrador'; en pantalla se llama "En desarrollo" para no confundirla con el estado Borrador de Coursebox
 export const flujoNombre = f => !f || f === 'Borrador' ? 'En desarrollo' : f;
+export const accionLegible = a => String(a || '').replace(/^Horas: (.+?) → (.+?)( \(deshecho\))?$/, (m, x, y, d) => `Duración: ${x === '—' ? 'sin dato' : x + ' h'} → ${y === '—' ? 'sin dato' : y + ' h'}${d ? ' (deshecho)' : ''}`);
 export function resumenCurso(c) {
   const f = IX.porCurso.get(c.id) || []; const t = f.filter(x => estadoFila(x) === 'T').length, p = f.filter(x => estadoFila(x) === 'P').length;
   return { inscritos: f.length, terminados: t, progreso: p, sin: f.length - t - p, filas: f };

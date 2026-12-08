@@ -1,6 +1,6 @@
 
-/* Lado aire: un campo azul marino profundo arriba (encabezado + cifra principal), la señalización de calles de rodaje
-   (placas negras con cifras amarillas, línea central amarilla) como único motivo, y superficies claras para las gráficas. */
+/* Lado aire: un campo azul marino profundo arriba (encabezado + cifra principal), la línea central de las calles de rodaje
+   (en turquesa, --taxi) como único motivo —la cifra principal de Inicio y de Horas la lleva—, y superficies claras para las gráficas. */
 :root{
   --field:#02458d;--field-2:#0a54a3;--field-deep:#02305e;--field-ink:#ffffff;--field-soft:#d2e2f4;--field-line:#2f74c0;
   --acc:#5cc4cc;--taxi:#5cc4cc;--sign:#02305e;--sign-ink:#5cc4cc;
@@ -755,3 +755,6 @@ main{flex:1 0 auto;width:100%}
 @media (max-width:520px){.rsec{padding:16px 16px 20px}.rgrid{grid-template-columns:minmax(0,1fr)}.rtag span{display:none}}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* encabezados de tablas sin orden: mismo aire que los ordenables */
+thead th:not(:has(.sort)){padding:12px 14px}

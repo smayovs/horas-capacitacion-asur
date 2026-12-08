@@ -126,8 +126,7 @@ details.box summary{cursor:pointer;font-weight:600}
 .gtip span{display:block}
 
 /* ===== Inicio ===== */
-.hero{display:grid;grid-template-columns:minmax(0,1.4fr) auto;grid-template-areas:"txt big" "acts big";gap:16px 32px;align-items:center;background:var(--field);color:#fff;border-radius:var(--r);padding:clamp(22px,3vw,36px);margin-top:24px;position:relative;overflow:hidden}
-.hero::after{content:"";position:absolute;right:-60px;top:-60px;width:260px;height:260px;border-radius:50%;border:40px solid color-mix(in srgb,var(--acc) 12%,transparent);pointer-events:none}
+.hero{display:grid;grid-template-columns:minmax(0,1.4fr) auto;grid-template-areas:"txt big" "acts big" "stats stats";gap:16px 32px;align-items:center;background:var(--field);color:#fff;border-radius:var(--r);padding:clamp(22px,3vw,36px);margin-top:24px;position:relative;overflow:hidden}
 .hero-txt{grid-area:txt}.hero-big{grid-area:big;display:flex;align-items:center;gap:18px;position:relative;z-index:1}.hero-acts{grid-area:acts;display:flex;gap:10px;flex-wrap:wrap}
 .hero h2{font-size:clamp(1.75rem,3vw,2.5rem);color:#fff}
 .hero p{margin:6px 0 0;color:var(--field-soft);max-width:60ch}.hero p b{color:#fff}
@@ -135,7 +134,7 @@ details.box summary{cursor:pointer;font-weight:600}
 .hero-big{flex-direction:column;align-items:flex-start;gap:4px}
 .hero-big .v{display:block;font:700 clamp(2.75rem,5vw,3.75rem)/1 var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .hero-big .k{display:block;color:var(--field-soft);font-size:.9375rem;max-width:22ch}
-@media (max-width:760px){.hero{grid-template-columns:1fr;grid-template-areas:"txt" "big" "acts"}}
+@media (max-width:760px){.hero{grid-template-columns:1fr;grid-template-areas:"txt" "big" "acts" "stats"}}
 .empty-card{background:var(--surface);border-radius:var(--r);padding:28px;margin-top:16px}
 .empty-card p{margin:6px 0 16px;color:var(--ink-2)}
 
@@ -635,3 +634,21 @@ details.tipo-fam[open]>summary.tipo-fh{margin-bottom:8px}
 
 /* Ayuda: nombres de archivo largos no desbordan la celda */
 .guia-res td{overflow-wrap:anywhere}
+
+/* Inicio: la cifra grande lleva la línea central de Horas (calle de rodaje) y las cifras de apoyo van compactas en la misma banda */
+.hero .centerline{display:block;position:relative;width:100%;min-width:220px;height:6px;margin-top:10px;border-radius:3px;background:color-mix(in srgb,#fff 18%,transparent);overflow:hidden}
+.hero .centerline b{position:absolute;inset:0 auto 0 0;background:var(--taxi);border-radius:3px;transform-origin:left;animation:grow 1s cubic-bezier(.2,.7,.3,1) both}
+.hero-stats{grid-area:stats;list-style:none;margin:4px 0 0;padding:16px 0 0;border-top:1px solid var(--field-line);display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 24px}
+.hstat{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:baseline;color:#fff;text-decoration:none;border-radius:6px}
+.hstat b{grid-row:span 2;font:600 1.75rem/1 var(--display);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#fff}
+.hstat span{font-weight:600;color:#fff}
+.hstat small{font-size:.8125rem;color:var(--field-soft)}
+a.hstat:hover span{text-decoration:underline;text-underline-offset:3px}
+a.hstat:focus-visible{outline:3px solid var(--taxi);outline-offset:4px}
+@media (prefers-reduced-motion:reduce){.hero .centerline b{animation:none}}
+
+/* confirmación en línea (escrituras a Coursebox y acciones con efecto) */
+.confirma{margin:12px 0}.confirma p{margin:0}.confirma .actions{margin-top:10px}
+
+/* Fuentes en celular: sin tarjeta dentro de tarjeta */
+@media (max-width:760px){.fuente{border:0;border-radius:0;padding:0}.fuente+.fuente{border-top:1px solid var(--line);padding-top:18px}}

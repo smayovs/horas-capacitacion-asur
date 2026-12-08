@@ -1,18 +1,18 @@
 // Configuración (solo Administrador): fuentes de datos, datos generales, áreas y puestos, fichas, correos, usuarios, permisos y respaldo
 import { guiaHTML } from './guias.js';
 import { $, $$, esc, fN, fDate, toast, armar, dropHTML, dropZone, readText, download, hoy, AREAS_DEF, setAreas, areaNombre, fileToDataURL, col, norm } from './util.js';
-import { S, DEMO, store, general, GENERAL_DEF, prepararReporte, publicarReporte, resumenReporte } from './datos.js';
+import { S, DEMO, store, general, GENERAL_DEF, prepararReporte, publicarReporte, resumenReporte, textoConciliacion } from './datos.js';
 import { rerender, importarUsuarios } from './m-inicio.js';
 import { DEFAULTS as FICHA_DEF, EXCLUIR_DEF, responsableDef } from './m-fichas.js';
 import { CORREO_DEF, CONTACTOS_DEF, legible } from './m-correos.js';
 import usuarios, { permisosUI } from './m-usuarios.js';
 
 export const SECCIONES = [
-  ['fuentes', 'Fuentes de datos', 'Usuarios y avance de Coursebox'],
+  ['fuentes', 'Fuentes de datos', 'Reporte de avance y cuentas de Coursebox'],
   ['general', 'General', 'Nombre de la gerencia, plataforma y grupo ASUR'],
   ['catalogo', 'Áreas y grupos de puestos', 'Áreas de los cursos y grupos de puestos a los que van dirigidos'],
-  ['fichas', 'Fichas técnicas', 'Valores por defecto y temario'],
-  ['correos', 'Correos', 'Logos, colores, pie y contactos'],
+  ['fichas', 'Valores de fichas', 'Valores por defecto y temario'],
+  ['correos', 'Diseño de correos', 'Logos, colores, pie y contactos'],
   ['usuarios', 'Usuarios', 'Quién entra al portal'],
   ['permisos', 'Permisos', 'Módulos que ve cada perfil'],
   ['respaldo', 'Respaldo', 'Descargar o restaurar los datos'],
@@ -50,12 +50,12 @@ function fuentes(el) {
   const R = S.reporte, RT = resumenReporte();
   el.innerHTML = `${head('Fuentes de datos', 'Cada mañana el portal consulta Coursebox: agrega a Personas a quien falte y compara el catálogo (las diferencias no se aplican solas: se revisan en <a href="#cursos/coursebox">Cursos › Traer cambios de Coursebox</a>). El avance de los cursos llega con el reporte que subes aquí. El catálogo de cursos lo lleva el portal: la matriz se descarga en <a href="#cursos">Cursos › Descargar matriz</a>. Todos los instructivos juntos están en <a href="#ayuda">Ayuda</a>.')}
     <div class="fuentes">
-      <div class="fuente"><div class="f-top"><h4>Avance de los cursos</h4><span class="badge ${R ? 'ok' : 'warn'}">${R ? fN(RT.cursos) + ' cursos' : 'Sin publicar'}</span></div>
-        <p class="hint">${R ? `Datos al ${fDate(R.fecha || R.generado)} · ${fN(RT.ins)} inscripciones (las mismas que cuentan Inicio y Horas)` : 'Aún no hay reporte'}<br>${F.reporte ? meta('reporte') : R?.reporte ? 'Última carga: ' + esc(R.reporte) : 'Sin cargar todavía'}</p>
+      <div class="fuente"><div class="f-top"><h4>Reporte de avance</h4><span class="badge ${R ? 'ok' : 'warn'}">${R ? fN(RT.cursos) + ' cursos' : 'Sin publicar'}</span></div>
+        <p class="hint">${R ? `Datos al ${fDate(R.fecha || R.generado)} · ${esc(textoConciliacion())}. Inicio y Horas cuentan las ${fN(RT.ins)}.` : 'Aún no hay reporte'}<br>${F.reporte ? meta('reporte') : R?.reporte ? 'Última carga: ' + esc(R.reporte) : 'Sin cargar todavía'}</p>
         ${dropHTML('Reporte de avance de Coursebox (.csv)', 'El reporte “all-courses” de Coursebox. Inscritos, avance, terminados y horas de todo el portal salen de aquí.', '.csv')}
         <div id="rep-prev" role="status" aria-live="polite"></div>
-        <p class="hint">También se puede subir en <a href="#horas/actualizar">Horas › Subir reporte</a>; es el mismo reporte.</p>${guiaHTML('reporte')}</div>
-      <div class="fuente"><div class="f-top"><h4>Usuarios de Coursebox</h4><span class="badge ${S.personas.length ? 'ok' : 'warn'}">${S.personas.length ? fN(S.personas.length) + ' personas' : 'Vacío'}</span></div>
+        <p class="hint">También se puede subir en <a href="#horas/actualizar">Horas › Subir reporte de avance</a>; es el mismo reporte.</p>${guiaHTML('reporte')}</div>
+      <div class="fuente"><div class="f-top"><h4>Cuentas de Coursebox</h4><span class="badge ${S.personas.length ? 'ok' : 'warn'}">${S.personas.length ? fN(S.personas.length) + ' personas' : 'Vacío'}</span></div>
         <p class="hint">${S.fotoCB?.datos?.usuariosConsultado ? `Datos al ${fDate(S.fotoCB.datos.usuariosConsultado)} · consulta automática` : 'Aún sin consulta automática'}<br>${meta('usuarios', S.personas.length)}</p>
         <p class="hint">Se actualiza automáticamente cada mañana desde Coursebox. Sube la lista aquí solo si falta alguien o la actualización automática no funcionó.</p>
         ${dropHTML('Lista de usuarios de Coursebox (.csv)', 'Firstname, Lastname, Email, Empresa o Dependencia, Puesto. Si vienen vacíos, se conservan empresa y puesto ya capturados.', '.csv')}${guiaHTML('usuarios')}</div>
@@ -73,7 +73,7 @@ async function revisarReporte(f, out) {
         <li>${fN(r.cursos)} cursos y ${fN(r.inscripciones)} inscripciones${r.nuevos ? ` · ${fN(r.nuevos)} ${r.nuevos === 1 ? 'curso nuevo' : 'cursos nuevos'}` : ''}</li>
         ${r.repetidas ? `<li>${fN(r.repetidas)} ${r.repetidas === 1 ? 'fila repetida' : 'filas repetidas'} (un curso viene más de una vez en el archivo) se cuentan una sola vez</li>` : ''}
         ${r.conservados ? `<li>${fN(r.conservados)} ${r.conservados === 1 ? 'curso del reporte anterior no viene en este archivo y se conserva' : 'cursos del reporte anterior no vienen en este archivo y se conservan'}</li>` : ''}
-        ${sd.length ? `<li><b>${fN(sd.length)} sin duración:</b> sus horas contarán como cero hasta que les pongas duración en <a href="#cursos">Cursos</a> (si no están en el catálogo, en <a href="#horas/actualizar">Horas › Subir reporte</a>). <small class="muted">${esc(sd.slice(0, 6).join(' · '))}${sd.length > 6 ? '…' : ''}</small></li>` : ''}
+        ${sd.length ? `<li><b>${fN(sd.length)} sin duración:</b> sus horas contarán como cero hasta que les pongas duración en <a href="#cursos">Cursos</a> (si no están en el catálogo, en <a href="#horas/actualizar">Horas › Subir reporte de avance</a>). <small class="muted">${esc(sd.slice(0, 6).join(' · '))}${sd.length > 6 ? '…' : ''}</small></li>` : ''}
       </ul>
       <div class="actions" style="margin:0"><button class="btn" id="rep-pub">Publicar avance</button><button class="btn ghost" id="rep-no">Cancelar</button></div></div>`;
   out.querySelector('#rep-no').onclick = () => { out.innerHTML = ''; };

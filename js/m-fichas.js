@@ -1,5 +1,5 @@
 // Fichas técnicas: lee el PDF que exporta Coursebox, completa con valores típicos y descarga el Word oficial
-import { $, $$, esc, fN, fP, pl, fDate, toast, table, opts, badge, areaNombre, areaDeCodigo, splitCodigo, dropHTML, dropZone, download, norm, hoy, col } from './util.js';
+import { $, $$, esc, fN, fP, pl, fDate, toast, table, opts, badge, areaNombre, areaDeCodigo, splitCodigo, dropHTML, dropZone, download, norm, hoy, col, confirmar } from './util.js';
 import { S, store, enAlcance, puedeEditarCurso, esAdmin, cursoId, nuevoCurso, indexar, general, cbCatalogo, cbCurso, planeado } from './datos.js';
 import { rerender } from './m-inicio.js';
 import { flujoBadge, cruzar } from './m-cursos.js';
@@ -49,12 +49,12 @@ export default function fichas(el) {
     ${puede ? `<div>${dropHTML('Subir PDF de Coursebox o fichas en Word', 'Arrastra uno o varios archivos .pdf o .docx. Cada uno se asocia a su curso por código o nombre; si no existe, se registra en desarrollo. Las fichas en Word se guardan directo.', '.pdf,.docx', true)}${guiaHTML('fichas')}</div>` : ''}
     ${ultimo ? resumenImport() : ''}${ultimoCB ? resumenCB() : ''}
     <div class="toolbar"><label class="fld grow"><span class="label">Buscar</span><input type="search" id="q" placeholder="Código o nombre" value="${esc(FF.q)}"></label>
-      <label class="fld"><span class="label">Mostrar</span><select id="fs">${opts([['', 'Todos'], ['no', 'Sin ficha'], ['mat', 'Ficha fuera del portal (falta capturarla)'], ['inc', 'Ficha incompleta'], ['si', 'Ficha completa'], ['rev', 'Por revisar (creada desde Coursebox)'], ['des', 'Cambió en Coursebox después de la ficha']], (/[?&]f=(\w+)/.exec(location.hash) || [])[1] || '')}</select></label><button type="button" class="btn ghost s limpiar-f" id="clrF" hidden>Limpiar filtros</button></div>
+      <label class="fld"><span class="label">Mostrar</span><select id="fs">${opts([['', 'Todos'], ['no', 'Sin ficha'], ['mat', 'Fuera del portal (falta capturarla)'], ['inc', 'Ficha incompleta'], ['si', 'Ficha completa'], ['rev', 'Por revisar (creada desde Coursebox)'], ['des', 'Cambió en Coursebox después de la ficha']], (/[?&]f=(\w+)/.exec(location.hash) || [])[1] || '')}</select></label><button type="button" class="btn ghost s limpiar-f" id="clrF" hidden>Limpiar filtros</button></div>
     <div class="panel-s"><div id="tabla"></div></div>`;
   const draw = () => {
     FF.q = $('#q').value; const q = norm(FF.q), f = $('#fs').value; $('#clrF').hidden = !(FF.q || f);
     const rows = cs.map(c => { const fi = S.fichas.find(x => x.id === c.id); return { c, f: fi, p: fi ? completo(fi) : -1 }; })
-      .filter(x => (!q || norm(x.c.codigo + ' ' + x.c.nombre).includes(q)) && (!f || (f === 'no' ? !x.f : f === 'mat' ? !x.f && x.c.fichaMatriz : f === 'si' ? x.p === 1 : f === 'rev' ? x.f?.porRevisar : f === 'des' ? DES.has(x.c.id) : x.f && x.p < 1)));
+      .filter(x => (!q || norm(x.c.codigo + ' ' + x.c.nombre).includes(q)) && (!f || (f === 'no' ? !x.f && !x.c.fichaMatriz : f === 'mat' ? !x.f && x.c.fichaMatriz : f === 'si' ? x.p === 1 : f === 'rev' ? x.f?.porRevisar : f === 'des' ? DES.has(x.c.id) : x.f && x.p < 1)));
     table($('#tabla'), rows, [
       { k: 'c', l: 'Curso', v: x => x.c.codigo + ' ' + x.c.nombre, html: x => `<span class="code">${esc(x.c.codigo)}</span><a class="cname-btn" href="#fichas/${encodeURIComponent(x.c.id)}">${esc(x.c.nombre)}</a>` },
       { k: 'a', l: 'Área del curso', v: x => x.c.area, html: x => esc(x.c.area) },
@@ -77,7 +77,7 @@ export default function fichas(el) {
 // ---------- fichas en lote desde Coursebox: quedan "Por revisar" hasta que alguien las abra y guarde ----------
 let ultimoCB = null;
 async function crearDesdeCoursebox(lista, btn) {
-  if (!confirm(`Se crearán ${pl(lista.length, 'ficha', 'fichas')} con lo que hay en Coursebox (objetivos y temario) y los valores por defecto. Quedarán marcadas “Por revisar” hasta que el Experto o el Gerente las abra y las guarde. Nada cambia en Coursebox. ¿Continuar?`)) return;
+  if (!await confirmar(`Se crearán ${pl(lista.length, 'ficha', 'fichas')} con lo que hay en Coursebox (objetivos y temario) y los valores por defecto. Quedarán marcadas “Por revisar” hasta que el Experto o el Gerente las abra y las guarde. Nada cambia en Coursebox. ¿Continuar?`, 'Crear fichas')) return;
   btn.disabled = true; const prog = $('#cbProg'), res = [];
   if (!catCB && S.fotoCB?.datos?.ok) catCB = S.fotoCB.datos; // la foto de la mañana evita volver a leer el catálogo
   for (const [i, c] of lista.entries()) {
@@ -151,7 +151,7 @@ async function subirWord(docs) {
   const unicas = [...new Map(leidas.map(x => [x.codigo || norm(x.nombre), x])).values()];
   const rep = unicas.length < leidas.length ? leidas.length - unicas.length : 0;
   const existen = unicas.filter(x => { const c = buscarCurso(x); return c && S.fichas.some(z => z.id === c.id); });
-  if (existen.length && !confirm(`${existen.length === 1 ? 'Ya hay ficha' : 'Ya hay fichas'} en el portal para: ${existen.map(x => x.codigo || x.nombre).join(', ')}.\n¿Reemplazar${existen.length === 1 ? "la" : "las"} con ${existen.length === 1 ? "la" : "las"} de Word?`)) {
+  if (existen.length && !await confirmar(`${existen.length === 1 ? 'Ya hay ficha' : 'Ya hay fichas'} en el portal para: ${existen.map(x => x.codigo || x.nombre).join(', ')}.\n¿Reemplazar${existen.length === 1 ? "la" : "las"} con ${existen.length === 1 ? "la" : "las"} de Word?`, 'Reemplazar')) {
     existen.forEach(x => res.push({ ok: false, archivo: x.archivo, error: 'ya tenía ficha; no se reemplazó.' }));
     unicas.splice(0, unicas.length, ...unicas.filter(x => !existen.includes(x)));
   }
@@ -253,7 +253,7 @@ function editor(el, id) {
       <div class="stack-v">
         <section class="panel-s"><div class="card-h"><h2>1. Información general</h2>${edit ? `<span class="actions" style="margin:0">${esAdmin() ? '<button type="button" class="btn ghost s" id="desdeCB">Llenar desde Coursebox</button>' : ''}<label class="btn ghost s">${pdf || prev ? 'Volver a leer un PDF' : 'Llenar desde PDF'}<input type="file" accept=".pdf" class="vh" id="repdf"></label></span>` : ''}</div>
           <div class="form-grid">${GENERAL.map(campo).join('')}</div>
-          <p class="hint">El perfil se sugiere con los puestos a los que va dirigido el curso (Cursos → Dirigido a).</p></section>
+          <p class="hint">El perfil se sugiere con los puestos a los que va dirigido el curso (Cursos › Puestos destinatarios).</p></section>
         <section class="panel-s"><h2>2. Metodología y evaluación</h2><div class="form-grid" style="margin-top:12px">${METODO.map(campo).join('')}</div>
           <p class="hint">Valores por defecto en Configuración → Fichas técnicas.</p></section>
         <section class="panel-s"><h2>3. Objetivos</h2>

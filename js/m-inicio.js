@@ -2,7 +2,7 @@
 import { $, esc, fN, fP, toast, readText, splitCodigo, areaDeCodigo, norm, pl, fDate, areaNombre, col } from './util.js';
 import { avisoCoursebox } from './m-cursos.js';
 import { desactualizadas } from './m-fichas.js';
-import { S, DEMO, store, esAdmin, enAlcance, puedeVer, cursoId, nuevoCurso, resumenCurso, resumenReporte, IX, indexar, personaDesdeFila, estadoFila, flujoNombre, planeado } from './datos.js';
+import { S, DEMO, store, esAdmin, enAlcance, puedeVer, cursoId, nuevoCurso, resumenCurso, resumenReporte, IX, indexar, personaDesdeFila, estadoFila, flujoNombre, planeado, textoConciliacion, accionLegible } from './datos.js';
 
 export const rerender = () => window.dispatchEvent(new Event('gc:render'));
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -18,20 +18,24 @@ export default function inicio(el) {
   const pub = cs.filter(c => c.estado === 'Público').length, res = cs.filter(c => c.estado === 'Restringido').length, bor = cs.length - pub - res;
   const sinFicha = cs.filter(c => !S.fichas.some(f => f.id === c.id));
   const by = k => cs.filter(c => (c.flujo || 'Borrador') === k).length;
-  const dup = duplicados(), nombre = (S.me.nombre || '').split(' ')[0];
+  const dup = duplicados();
   const fechaRep = S.reporte ? fDate(S.reporte.fecha || S.reporte.generado) : '';
   const nDup = dup.reduce((a, g) => a + g.length, 0);
   // alcance: Administrador y Consulta ven toda la Gerencia (mismas cifras que Horas); Gerente y Experto, sus áreas
   const global = rol === 'admin' || rol === 'consulta' || !(S.me.areas || []).length;
   const alcance = global ? 'Toda la capacitación de la Gerencia' : 'Cursos de tus áreas: ' + S.me.areas.join(', ');
   const RT = resumenReporte(), heroIns = global ? RT.ins : ins, heroTer = global ? RT.ter : ter, fuera = Math.max(0, RT.ins - ins);
+  // la tarjeta de avance usa los mismos totales que la cifra grande (toda la Gerencia o tus áreas)
+  const aIns = global ? RT.ins : ins, aTer = global ? RT.ter : ter, aPro = global ? RT.pro : pro, aSin = aIns - aTer - aPro;
 
   // pendientes
   const pend = [];
   if (by('En revisión') && puedeVer('aprobacion')) pend.push([pl(by('En revisión'), 'curso espera', 'cursos esperan') + ' revisión del gerente', '#aprobacion', rol === 'gerente' || rol === 'admin' ? 'Revisar' : 'Ver', 'warn']);
   if (by('Aprobado') && esAdmin()) pend.push([pl(by('Aprobado'), 'curso aprobado', 'cursos aprobados') + ' por publicar', '#aprobacion', 'Publicar', 'info']);
   if (by('Devuelto') && puedeVer('aprobacion')) pend.push([pl(by('Devuelto'), 'curso devuelto', 'cursos devueltos') + ' con comentarios', '#aprobacion', rol === 'experto' ? 'Corregir' : 'Ver', 'bad']);
-  if (sinFicha.length && puedeVer('fichas')) pend.push([pl(sinFicha.length, 'curso', 'cursos') + ' sin ficha técnica', '#fichas?f=no', rol === 'consulta' ? 'Ver' : 'Crear fichas', '']);
+  const fueraP = sinFicha.filter(c => c.fichaMatriz).length, sinNada = sinFicha.length - fueraP;
+  if (sinNada && puedeVer('fichas')) pend.push([pl(sinNada, 'curso', 'cursos') + ' sin ficha técnica', '#fichas?f=no', rol === 'consulta' ? 'Ver' : 'Crear fichas', '']);
+  if (fueraP && puedeVer('fichas')) pend.push([pl(fueraP, 'ficha está', 'fichas están') + ' fuera del portal y falta capturarlas', '#fichas?f=mat', rol === 'consulta' ? 'Ver' : 'Capturar', '']);
   if (IX.sinCatalogo.length && esAdmin()) pend.push([pl(IX.sinCatalogo.length, 'curso del reporte no está', 'cursos del reporte no están') + ' en el catálogo', '#cursos/coursebox', 'Revisar', '']);
   if (dup.length && puedeVer('personas')) pend.push([pl(dup.length, 'persona tiene', 'personas tienen') + ` más de una cuenta (${fN(nDup)} cuentas en total)`, '#personas?v=dup', 'Ver', '']);
   // consulta diaria a Coursebox: diferencias listas para revisar (no se aplican solas)
@@ -44,7 +48,7 @@ export default function inicio(el) {
   const porAsignar = cs.filter(c => /-X+$/i.test(c.codigo || '')).length;
   if (porAsignar && esAdmin()) pend.push([pl(porAsignar, 'curso tiene', 'cursos tienen') + ' el código por asignar (terminan en X)', '#cursos', 'Ver', '']);
   const sinPuesto = S.personas.filter(p => !p.puesto).length;
-  if (sinPuesto && esAdmin() && S.personas.length) pend.push([pl(sinPuesto, 'persona no tiene', 'personas no tienen') + ' puesto capturado', '#personas?p=-', 'Completar', '']);
+  if (sinPuesto && sinPuesto < S.personas.length && esAdmin()) pend.push([pl(sinPuesto, 'persona no tiene', 'personas no tienen') + ' puesto capturado', '#personas?p=-', 'Completar', '']);
 
   // actividad reciente (flujo de aprobación)
   const act = cs.flatMap(c => (c.historial || []).map(h => ({ ...h, c }))).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
@@ -57,44 +61,45 @@ export default function inicio(el) {
   const vacio = !S.cursos.length;
   el.innerHTML = `
   <section class="hero">
-    <div class="hero-txt"><h2>${nombre ? 'Hola, ' + esc(nombre) : 'Bienvenido'}</h2><p>${esc(alcance)}.${fechaRep ? ` Avance de Coursebox al <b>${fechaRep}</b>.` : ''}</p></div>
-    <div class="hero-big"><span class="v">${heroIns ? fP(heroTer / heroIns) : '—'}</span><span class="k">${heroIns ? `${fN(heroTer)} de ${fN(heroIns)} inscripciones terminadas${global ? ' · la misma cifra que Horas' : ` en tus áreas · toda la Gerencia: ${fP(RT.ins ? RT.ter / RT.ins : 0)}`}` : 'Sin inscripciones todavía'}</span></div>
+    <div class="hero-txt"><h2>${global ? 'Capacitación de la Gerencia' : 'Tus áreas: ' + esc(S.me.areas.join(', '))}</h2><p>${fechaRep ? `Avance de Coursebox al <b>${fechaRep}</b>.` : 'Aún no hay reporte de avance.'}</p></div>
+    <div class="hero-big"><span class="v">${heroIns ? fP(heroTer / heroIns) : '—'}</span><span class="k">${heroIns ? `${fN(heroTer)} de ${fN(heroIns)} inscripciones terminadas${global ? '' : ` · toda la Gerencia: ${fP(RT.ins ? RT.ter / RT.ins : 0)}`}` : 'Sin inscripciones todavía'}</span>
+      ${heroIns ? `<span class="centerline" aria-hidden="true"><b style="width:${(heroTer / heroIns * 100).toFixed(1)}%"></b></span>` : ''}</div>
     <div class="hero-acts">
       ${puedeVer('cursos') && (esAdmin() || ['gerente', 'experto'].includes(rol)) ? '<a class="btn taxi" href="#cursos/nuevo">Nuevo curso</a>' : ''}
       ${puedeVer('fichas') && rol !== 'consulta' ? '<a class="btn ghost-l" href="#fichas">Subir ficha técnica</a>' : ''}
       ${puedeVer('correos') ? '<a class="btn ghost-l" href="#correos">Generar correo</a>' : ''}
       ${esAdmin() ? '<a class="btn ghost-l" href="#config/fuentes">Subir reporte de avance</a>' : ''}
     </div>
+    <ul class="hero-stats">
+      ${stat(fN(cs.length), 'cursos en Coursebox', `${fN(pub + res)} activos · ${fN(bor)} borrador${nPlan ? ` · ${fN(nPlan)} planeados aparte` : ''}`, '#cursos')}
+      ${stat(fN(S.personas.length), 'cuentas en Coursebox' + (global ? '' : ' (toda la Gerencia)'), S.personas.length ? `${fN(RT.personas)} con al menos una inscripción` : 'Llegan con la consulta de cada mañana', puedeVer('personas') ? '#personas' : '')}
+      ${puedeVer('fichas') ? stat(fN(cs.length - sinFicha.length), 'fichas en el portal', sinFicha.length ? [fueraP && `${fN(fueraP)} fuera del portal`, sinNada && `${fN(sinNada)} sin ficha`].filter(Boolean).join(' · ') : 'Todas listas', '#fichas') : ''}
+    </ul>
   </section>
   ${vacio ? `<div class="empty-card"><h3>Aún no hay cursos en el portal</h3><p>${esAdmin() ? 'Agrega los cursos con Nuevo curso o tráelos con Cursos › Traer cambios de Coursebox, y sube el reporte de avance en Fuentes de datos.' : 'Un administrador debe dar de alta los cursos.'}</p>${esAdmin() ? '<a class="btn" href="#config/fuentes">Ir a Fuentes de datos</a>' : ''}</div>` : ''}
-  <div class="tiles">
-    ${tile(fN(cs.length), 'Cursos en Coursebox', `${fN(pub + res)} activos (${fN(pub)} públicos · ${fN(res)} restringidos) · ${fN(bor)} borrador${nPlan ? ` · ${fN(nPlan)} planeados aparte` : ''}`, '#cursos', 'book')}
-    ${tile(fN(S.personas.length), 'Personas en la plataforma', S.personas.length ? `Usuarios de Coursebox · ${fN(S.personas.filter(p => /@asur\.com\.mx$/i.test(p.email)).length)} con correo @asur.com.mx` : 'Llegan con la consulta de cada mañana', puedeVer('personas') ? '#personas' : '', 'users')}
-    ${puedeVer('fichas') ? tile(fN(cs.length - sinFicha.length), 'Con ficha técnica', sinFicha.length ? `${fN(sinFicha.length)} pendientes` : 'Todas listas', '#fichas', 'doc', sinFicha.length ? 'warn' : '') : ''}
-  </div>
   <div class="dash">
-    <section class="card span2 card-pend"><div class="card-h"><h3>Pendientes</h3></div>
+    <section class="card span2 card-pend"><div class="card-h"><h3>${rol === 'consulta' ? 'Situación' : 'Pendientes'}</h3></div>
       ${pend.length ? `<ul class="todo">${pend.map(([t, h, b, tone]) => `<li class="${tone}"><span>${t}</span><a class="btn secondary s" href="${h}">${b}</a></li>`).join('')}</ul>` : '<p class="ok-note">Nada pendiente. Todo al día.</p>'}</section>
     <section class="card"><div class="card-h"><h3>Flujo de aprobación</h3>${puedeVer('aprobacion') ? '<a href="#aprobacion" class="hint">Ver todo</a>' : ''}</div>
       <ol class="pipe">${FLUJO.map(f => `<li class="${f === 'Devuelto' && by(f) ? 'bad' : f === 'En revisión' && by(f) ? 'warn' : ''}"><span class="n">${fN(by(f))}</span><span class="l">${flujoNombre(f)}</span></li>`).join('')}</ol></section>
-    <section class="card span2"><div class="card-h"><h3>Avance de las inscripciones</h3><span class="hint">${fN(ins)} inscripciones en ${fN(top.length ? cs.filter(c => R.get(c.id).inscritos).length : 0)} cursos del catálogo${global && fuera ? ` (más ${fN(fuera)} en cursos que no están en él)` : ''}, según el reporte de Coursebox</span></div>
-      ${ins ? `${stack([[ter, 'T', 'Terminado'], [pro, 'P', 'En progreso'], [sin, 'S', 'Sin iniciar']], ins, true)}
-      <div class="legend">${[['T', 'Terminado', ter], ['P', 'En progreso', pro], ['S', 'Sin iniciar', sin]].map(([k, l, n]) => `<span><i class="sw st-${k}"></i>${l} <b>${fN(n)}</b> <small class="muted">${fP(n / ins)}</small></span>`).join('')}</div>
-      <div class="por-tipo"><h4>Por tipo de curso</h4>${['Normativo', 'No Normativo'].map(t => { const l = cs.filter(c => (c.tipo || 'No Normativo') === t), g = k => l.reduce((a, c) => a + R.get(c.id)[k], 0), i = g('inscritos'), tt = g('terminados'), pp = g('progreso');
+    <section class="card span2"><div class="card-h"><h3>Avance de las inscripciones</h3><span class="hint">${global ? esc(textoConciliacion()) : `${fN(ins)} inscripciones en cursos de tus áreas`}</span></div>
+      ${aIns ? `${stack([[aTer, 'T', 'Terminado'], [aPro, 'P', 'En progreso'], [aSin, 'S', 'Sin iniciar']], aIns, true)}
+      <div class="legend">${[['T', 'Terminado', aTer], ['P', 'En progreso', aPro], ['S', 'Sin iniciar', aSin]].map(([k, l, n]) => `<span><i class="sw st-${k}"></i>${l} <b>${fN(n)}</b> <small class="muted">${fP(n / aIns)}</small></span>`).join('')}</div>
+      <div class="por-tipo"><h4>Por tipo de curso${global && fuera ? ` <small class="muted">(sin las ${fN(fuera)} de cursos que no están en el catálogo: no tienen tipo)</small>` : ''}</h4>${['Normativo', 'No Normativo'].map(t => { const l = cs.filter(c => (c.tipo || 'No Normativo') === t), g = k => l.reduce((a, c) => a + R.get(c.id)[k], 0), i = g('inscritos'), tt = g('terminados'), pp = g('progreso');
         return `<div class="pt"><div class="pt-h"><b>${t}</b><span>${i ? `${fN(i)} inscripciones · <b>${fP(tt / i)}</b> terminadas` : 'Sin inscripciones'}</span></div>${i ? stack([[tt, 'T', 'Terminado'], [pp, 'P', 'En progreso'], [i - tt - pp, 'S', 'Sin iniciar']], i, false, t) : ''}</div>`; }).join('')}</div>` : '<p class="empty">Sin datos del reporte de Coursebox.</p>'}</section>
-    <section class="card"><div class="card-h"><h3>Actividad reciente</h3></div>
-      ${act.length ? `<ul class="feed">${act.map(h => `<li><span class="dot"></span><div><b>${esc(h.accion)}</b><a href="#cursos/${encodeURIComponent(h.c.id)}">${esc(h.c.codigo || h.c.nombre)}</a><small>${fDate(h.fecha)} · ${esc(h.nombre || h.por)}</small></div></li>`).join('')}</ul>` : '<p class="empty">Sin movimientos recientes en los cursos.</p>'}</section>
-    <section class="card span3"><div class="card-h"><h3>${serieMes === 'i' ? 'Inscripciones' : 'Cursos terminados'} por mes</h3>
-      <div class="seg" role="group" aria-label="Serie"><button data-serie="i" aria-pressed="${serieMes === 'i'}">Inscripciones</button><button data-serie="fin" aria-pressed="${serieMes === 'fin'}">Terminados</button></div></div>
+    <section class="card"><div class="card-h"><h3>Cambios recientes en los cursos</h3></div>
+      ${act.length ? `<ul class="feed">${act.map(h => `<li><span class="dot"></span><div><b>${esc(accionLegible(h.accion))}</b><a href="#cursos/${encodeURIComponent(h.c.id)}">${esc(h.c.codigo || h.c.nombre)}</a><small>${fDate(h.fecha)} · ${esc(h.nombre || h.por)}</small></div></li>`).join('')}</ul>` : '<p class="empty">Sin movimientos recientes en los cursos.</p>'}</section>
+    <section class="card span3"><div class="card-h"><h3>${serieMes === 'i' ? 'Inscripciones' : 'Inscripciones terminadas'} por mes</h3>
+      <div class="seg" role="group" aria-label="Serie"><button data-serie="i" aria-pressed="${serieMes === 'i'}">Inscripciones</button><button data-serie="fin" aria-pressed="${serieMes === 'fin'}">Terminadas</button></div></div>
       ${columnas(cs)}</section>
     <section class="card span3"><div class="card-h"><h3>Cursos con más inscritos</h3><a href="#cursos" class="hint">Ver catálogo</a></div>
       ${top.length ? `<ul class="hbars">${top.map(c => { const r = R.get(c.id); return `<li><a class="hb-name" href="#cursos/${encodeURIComponent(c.id)}" title="${esc(c.codigo + ' ' + c.nombre)}"><span class="code">${esc(c.codigo)}</span>${esc(c.nombre)}</a>
         <div class="hb-bar" style="width:${(r.inscritos / maxTop * 100).toFixed(1)}%">${stack([[r.terminados, 'T', 'Terminado'], [r.progreso, 'P', 'En progreso'], [r.sin, 'S', 'Sin iniciar']], r.inscritos, false, c.nombre)}</div>
         <span class="hb-v"><b>${fN(r.inscritos)}</b> <small class="muted">${fP(r.terminados / r.inscritos)} term.</small></span></li>`; }).join('')}</ul>
         <div class="legend">${[['T', 'Terminado'], ['P', 'En progreso'], ['S', 'Sin iniciar']].map(([k, l]) => `<span><i class="sw st-${k}"></i>${l}</span>`).join('')}</div>` : '<p class="empty">Sin inscripciones en el reporte.</p>'}</section>
-    <section class="card span3"><div class="card-h"><h3>Por área del curso</h3></div>
+    ${areas.length > 1 ? `<section class="card span3"><div class="card-h"><h3>Por área del curso</h3></div>
       ${areas.length ? `<div class="tw"><table><thead><tr><th>Área del curso</th><th class="num">Cursos</th><th class="num">Activos</th><th class="num">Inscripciones</th><th>Terminado</th></tr></thead><tbody>${areas.map(a => `<tr><td class="first" data-l="Área del curso"><b>${esc(a.a)}</b> <span class="muted">${esc(areaNombre(a.a))}</span></td><td class="num" data-l="Cursos">${fN(a.n)}</td><td class="num" data-l="Activos">${fN(a.act)}</td><td class="num" data-l="Inscripciones">${fN(a.i)}</td>
-        <td data-l="Terminado"><div class="minibar" ${a.i ? `data-tip="<b>${esc(esc(a.a))}</b>\n${fN(a.t)} de ${fN(a.i)} terminadas" tabindex="0" role="img" aria-label="${esc(a.a)}: ${fN(a.t)} de ${fN(a.i)} inscripciones terminadas"` : ''}><span style="width:${a.i ? (a.t / a.i * 100).toFixed(1) : 0}%"></span></div><small>${a.i ? fP(a.t / a.i) : '—'}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Sin cursos.</p>'}</section>
+        <td data-l="Terminado"><div class="minibar" ${a.i ? `data-tip="<b>${esc(esc(a.a))}</b>\n${fN(a.t)} de ${fN(a.i)} terminadas" role="img" aria-label="${esc(a.a)}: ${fN(a.t)} de ${fN(a.i)} inscripciones terminadas"` : ''}><span style="width:${a.i ? (a.t / a.i * 100).toFixed(1) : 0}%"></span></div><small>${a.i ? fP(a.t / a.i) : '—'}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Sin cursos.</p>'}</section>` : ''}
   </div>`;
   el.addEventListener('click', e => { const b = e.target.closest('[data-serie]'); if (b) { serieMes = b.dataset.serie; rerender(); } });
 }
@@ -107,13 +112,18 @@ const ICON = {
   check: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>',
   doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
 };
+// cifra compacta dentro de la banda azul: número, qué es y su desglose
+function stat(v, k, sub, href) {
+  const tag = href ? 'a' : 'div';
+  return `<li><${tag} class="hstat" ${href ? `href="${href}"` : ''}><b>${v}</b><span>${k}</span><small>${sub}</small></${tag}></li>`;
+}
 function tile(v, k, sub, href, ic, tone = '') {
   const tag = href ? 'a' : 'div';
   return `<${tag} class="tile ${tone}" ${href ? `href="${href}"` : ''}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[ic]}</svg><span class="v">${v}</span><span class="k">${k}</span><span class="s">${sub}</span></${tag}>`;
 }
 // barra apilada Terminado / En progreso / Sin iniciar (con globo por segmento)
 function stack(parts, total, big, titulo = '') {
-  return `<div class="stack ${big ? 'big' : ''}">${parts.filter(([n]) => n > 0).map(([n, k, l]) => `<span class="st-${k}" style="flex:${n}" data-tip="${titulo ? "<b>" + esc(esc(titulo)) + "</b>\n" : ""}${l}: <b>${fN(n)}</b> (${fP(n / total)})" tabindex="0" role="img" aria-label="${esc(titulo ? titulo + ', ' : '')}${l}: ${fN(n)} (${fP(n / total)})">${big && n / total > 0.08 ? fP(n / total) : ''}</span>`).join('')}</div>`;
+  return `<div class="stack ${big ? 'big' : ''}">${parts.filter(([n]) => n > 0).map(([n, k, l]) => `<span class="st-${k}" style="flex:${n}" data-tip="${titulo ? "<b>" + esc(esc(titulo)) + "</b>\n" : ""}${l}: <b>${fN(n)}</b> (${fP(n / total)})" role="img" aria-label="${esc(titulo ? titulo + ', ' : '')}${l}: ${fN(n)} (${fP(n / total)})">${big && n / total > 0.08 ? fP(n / total) : ''}</span>`).join('')}</div>`;
 }
 // columnas por mes (últimos 12 meses)
 function columnas(cs) {
@@ -129,7 +139,7 @@ function columnas(cs) {
   return `<div class="mcols" role="img" aria-label="${esc(lbl)} por mes, últimos 12 meses">
     <div class="mcols-y">${ticks.slice().reverse().map(t => `<span>${fN(t)}</span>`).join('')}</div>
     <div class="mcols-plot">${ticks.map(t => `<i class="gl" style="bottom:calc(22px + ${(t / tope).toFixed(4)} * (100% - 42px))"></i>`).join('')}
-      ${meses.map(m => `<div class="mcol" data-tip="<b>${m.l} ${m.y}</b>\n${fN(m.n)} ${lbl}" tabindex="0" role="img" aria-label="${m.l} ${m.y}: ${fN(m.n)} ${lbl}"><span class="mbar" style="height:${(m.n / tope * 100).toFixed(1)}%">${m.n === max ? `<em>${fN(m.n)}</em>` : ''}</span><small>${m.l}</small></div>`).join('')}</div></div>
+      ${meses.map(m => `<div class="mcol" data-tip="<b>${m.l} ${m.y}</b>\n${fN(m.n)} ${lbl}" role="img" aria-label="${m.l} ${m.y}: ${fN(m.n)} ${lbl}"><span class="mbar" style="height:${(m.n / tope * 100).toFixed(1)}%">${m.n === max ? `<em>${fN(m.n)}</em>` : ''}</span><small>${m.l}</small></div>`).join('')}</div></div>
     <details class="tbl-view"><summary>Ver como tabla</summary><table><thead><tr><th>Mes</th><th class="num">${lbl[0].toUpperCase() + lbl.slice(1)}</th></tr></thead><tbody>${meses.map(m => `<tr><td>${m.l} ${m.y}</td><td class="num">${fN(m.n)}</td></tr>`).join('')}</tbody></table></details>`;
 }
 

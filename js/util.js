@@ -90,10 +90,29 @@ export function armar(btn, texto) {
   btn._armT = setTimeout(() => { btn.classList.remove('armed'); btn.textContent = orig; }, 5000);
   return false;
 }
+// confirmación en línea para escrituras externas: aparece junto al botón, con la lista y un verbo concreto; Esc cancela
+export function confirmar(texto, verbo = 'Continuar', anchor = document.activeElement) {
+  return new Promise(res => {
+    document.querySelectorAll('.confirma').forEach(x => x.remove());
+    const box = document.createElement('div'); box.className = 'msg warn confirma'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-label', verbo);
+    box.innerHTML = `<p>${esc(texto).replace(/\n/g, '<br>')}</p><div class="actions"><button type="button" class="btn" data-si>${esc(verbo)}</button><button type="button" class="btn ghost" data-no>Cancelar</button></div>`;
+    const dr = document.querySelector('#drawer.on #dr-body'), ref = anchor && anchor !== document.body && anchor.closest?.('.actions, .bulk, .sel-bar, form, .drop');
+    if (ref && (!dr || dr.contains(ref))) ref.after(box); else if (dr) dr.prepend(box); else (document.querySelector('#view') || document.body).prepend(box);
+    const fin = v => { box.remove(); if (anchor?.isConnected) anchor.focus?.(); res(v); };
+    box.querySelector('[data-si]').onclick = () => fin(true); box.querySelector('[data-no]').onclick = () => fin(false);
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); fin(false); } });
+    box.querySelector('[data-si]').focus(); box.scrollIntoView({ block: 'nearest' });
+  });
+}
+// la rueda del ratón no cambia campos numéricos (horas) sin querer (F9)
+document.addEventListener('wheel', e => { if (e.target.matches?.('input[type=number]') && e.target === document.activeElement) e.target.blur(); }, { passive: true });
 export function toast(t, bad, accion) {
   const el = $('#toast'); el.textContent = t; el.className = 'toast show' + (bad ? ' bad' : '') + (accion ? ' act' : '');
+  el.setAttribute('role', bad ? 'alert' : 'status');
+  if (bad && /^No se pudo/.test(t) && !/inténtalo|vuelve a/i.test(t)) el.textContent = t.replace(/\.?$/, '. Revisa la conexión e inténtalo de nuevo.');
+  if (bad && !accion) accion = { label: 'Cerrar', fn: () => { } };
   if (accion) { const b = document.createElement('button'); b.type = 'button'; b.textContent = accion.label; b.onclick = () => { el.className = 'toast'; accion.fn(); }; el.append(' ', b); }
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.className = 'toast', accion ? 8000 : 4500);
+  clearTimeout(toast.t); if (!bad) toast.t = setTimeout(() => el.className = 'toast', accion ? 8000 : 4500); // los errores esperan a que los cierres
 }
 
 // ---------- panel lateral ----------

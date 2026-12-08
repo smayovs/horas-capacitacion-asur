@@ -139,7 +139,7 @@ export default async function correos(el) {
   el.innerHTML = `<div class="page-title"><div><h2>Correos</h2><p class="lead">Elige el tipo de correo, los cursos y a quién va dirigido. El portal arma el correo con el diseño institucional; cópialo a Outlook o descárgalo como borrador (.eml) con los destinatarios en CCO.</p></div></div>
     ${FAMILIAS.map(([f, ks], i) => { const id = 'tf-' + norm(f).replace(/\W+/g, '-'), lista = `<div class="tipo-list" role="group" aria-labelledby="${id}">${ks.filter(k => TIPOS[k]).map(k => { const [t, d] = TIPOS[k]; return `<button class="tipo" data-tipo="${k}" aria-pressed="${k === E.tipo}"><b>${t}</b><span>${d}</span></button>`; }).join('')}</div>`;
       // los de participantes siempre a la vista; flujo y gestión plegados (los del flujo suelen llegar ya elegidos desde Cursos)
-      return i === 0 ? `<div class="tipo-fam"><h3 class="tipo-fh" id="${id}">${f}</h3>${lista}</div>` : `<details class="tipo-fam" ${ks.includes(E.tipo) ? 'open' : ''}><summary class="tipo-fh" id="${id}">${f} <small class="muted">(${ks.filter(k => TIPOS[k]).length})</small></summary>${lista}</details>`; }).join('')}
+      return i === 0 ? `<div class="tipo-fam"><h3 class="tipo-fh" id="${id}">${f}</h3>${lista}</div>` : `<details class="tipo-fam" ${ks.includes(E.tipo) ? 'open' : ''}><summary class="tipo-fh" id="${id}">${f} <span class="muted">(${ks.filter(k => TIPOS[k]).length})</span></summary>${lista}</details>`; }).join('')}
     <div class="mail-wrap">
       <section class="panel-s stack-v" id="ed"></section>
       <section class="stack-v"><div class="panel-s">

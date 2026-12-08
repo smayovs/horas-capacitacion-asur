@@ -1,6 +1,6 @@
 // Inscripciones y datos de los cursos en Coursebox (solo Administrador): inscribir, dar de baja y editar el curso.
 // Siempre con vista previa y confirmación; nada se cambia en Coursebox sin que el Administrador lo apruebe.
-import { $, esc, fN, fP, toast, openDrawer, opts, badge, norm, col, isEmail } from './util.js';
+import { $, esc, fN, fP, toast, openDrawer, opts, badge, norm, col, isEmail, confirmar } from './util.js';
 import { S, IX, estadoFila, EST, nombreCompleto, canalesCB, cbInscripcion, cbCurso, cbCursoEditar, vinculado } from './datos.js';
 
 const pl = (n, s, p) => `${fN(n)} ${n === 1 ? s : p}`;
@@ -47,7 +47,7 @@ export async function flujoInscripcion(c, inscribir, baja, o, btn, alTerminar) {
   const env = $('#i-env', o); if (!env) return;
   env.onclick = async () => {
     const okAv = $('#i-ok-av', o); if (okAv && !okAv.checked) return toast('Marca la casilla de las personas con avance o quítalas de la lista.', true);
-    if (!confirm(`En Coursebox, curso “${c.nombre}”: ${alta.length ? `se inscriben ${alta.length}` : ''}${alta.length && bj.length ? ' y ' : ''}${bj.length ? `se dan de baja ${bj.length}` : ''} ${va.length === 1 ? 'persona' : 'personas'}. Coursebox puede avisarles por correo. ¿Continuar?`)) return;
+    if (!await confirmar(`En Coursebox, curso “${c.nombre}”: ${alta.length ? `se inscriben ${alta.length}` : ''}${alta.length && bj.length ? ' y ' : ''}${bj.length ? `se dan de baja ${bj.length}` : ''} ${va.length === 1 ? 'persona' : 'personas'}. Coursebox puede avisarles por correo. ¿Continuar?`, 'Aplicar en Coursebox')) return;
     env.disabled = true;
     let fin;
     try { fin = await porLotes('enviar', c, alta.map(r => r.email), bj.map(r => r.email), (i, n) => { o.innerHTML = `<p class="msg">Aplicando en Coursebox… ${fN(Math.min(i + LOTE, n))} de ${fN(n)}.</p>`; }); }
@@ -56,7 +56,7 @@ export async function flujoInscripcion(c, inscribir, baja, o, btn, alTerminar) {
     const okI = ok.filter(r => r.op === 'inscribir').length, okB = ok.filter(r => r.op === 'baja').length;
     o.innerHTML = `<p class="msg ${mal.length ? 'warn' : 'ok'}"><b>${[okI ? pl(okI, 'persona inscrita', 'personas inscritas') : '', okB ? pl(okB, 'persona dada de baja', 'personas dadas de baja') : ''].filter(Boolean).join(' y ') || 'Sin cambios'}</b> en Coursebox.${mal.length ? ` ${pl(mal.length, 'cambio no se pudo aplicar', 'cambios no se pudieron aplicar')}.` : ''}</p>
       ${mal.length ? `<ul class="list-plain">${mal.map(r => `<li><span>${esc(r.email)}<br><small class="muted">${esc(r.error || '')}</small></span></li>`).join('')}</ul>` : ''}
-      <p class="hint">Los inscritos y el avance del portal se actualizan con el siguiente reporte de Coursebox (Configuración › Fuentes de datos o Horas › Subir reporte).</p>`;
+      <p class="hint">Los inscritos y el avance del portal se actualizan con el siguiente reporte de Coursebox (Configuración › Fuentes de datos o Horas › Subir reporte de avance).</p>`;
     toast(`“${c.nombre}”: ${[okI ? pl(okI, 'inscrita', 'inscritas') : '', okB ? pl(okB, 'baja', 'bajas') : ''].filter(Boolean).join(' y ') || 'sin cambios'}${mal.length ? ` · ${fN(mal.length)} con error` : ''}.`, !!mal.length);
     alTerminar?.(ok, mal);
   };
@@ -171,7 +171,7 @@ export async function editarEnCoursebox(c) {
       if (v.objetivosTitulo !== ini.objetivosTitulo) { cambios.objetivosTitulo = v.objetivosTitulo; lista.push('título de los objetivos'); }
       if (v.objetivos !== ini.objetivos) { cambios.objetivosHtml = aLista(v.objetivos); lista.push('objetivos'); }
       if (!lista.length) return toast('No cambiaste nada.', true);
-      if (!confirm(`Se cambiará en Coursebox: ${lista.join(', ')} de “${ini.nombre}”. Los participantes lo verán de inmediato. ¿Continuar?`)) return;
+      if (!await confirmar(`Se cambiará en Coursebox: ${lista.join(', ')} de “${ini.nombre}”. Los participantes lo verán de inmediato. ¿Continuar?`, 'Guardar en Coursebox')) return;
       const b = $('#ec-ok', body), o = $('#ec-res', body); b.disabled = true; o.innerHTML = '<p class="msg">Guardando en Coursebox…</p>';
       try {
         const r = await cbCursoEditar(c.cbId, cambios);

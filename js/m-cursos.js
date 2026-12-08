@@ -1,6 +1,6 @@
 // Cursos (catálogo) y Aprobación (flujo del procedimiento de aprobación y publicación)
-import { $, $$, esc, fN, fH, pl, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, areaNombre, areaDeCodigo, splitCodigo, xlsxDownload, norm, col, hoy, cargarExcelJS, download, armar } from './util.js';
-import { S, store, esAdmin, enAlcance, puedeEditarCurso, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, estadoFila, EST, nombreCompleto, cbCatalogo, cbCursoEditar, flujoNombre, planeado } from './datos.js';
+import { $, $$, esc, fN, fH, pl, fP, fDate, toast, table, openDrawer, closeDrawer, opts, badge, areaNombre, areaDeCodigo, splitCodigo, xlsxDownload, norm, col, hoy, cargarExcelJS, download, armar, confirmar } from './util.js';
+import { S, store, esAdmin, enAlcance, puedeEditarCurso, puedeVer, cursoId, nuevoCurso, resumenCurso, IX, indexar, estadoFila, EST, nombreCompleto, cbCatalogo, cbCursoEditar, flujoNombre, planeado, accionLegible } from './datos.js';
 import { rerender } from './m-inicio.js';
 import { enCB, abrirInscribir, abrirBaja, editarEnCoursebox } from './m-inscripciones.js';
 
@@ -19,6 +19,7 @@ export const CHECKLIST = [
 const FLUJO_ACC = /^(Curso registrado|Enviado a revisión|Regresó a desarrollo|Aprobado por|Devuelto con|Publicado en Coursebox)/;
 const F = { q: '', area: '', estado: '', flujo: '', tipo: '', vista: 'cb' }; // vista: cb = en Coursebox, plan = planeados
 const tieneFicha = c => S.fichas.some(f => f.id === c.id);
+export const fichaBadge = c => tieneFicha(c) ? badge('En el portal', 'ok') : c.fichaMatriz ? `<span class="badge info" data-tip="La matriz anterior indica que tiene ficha técnica; falta capturarla en el portal" tabindex="0">Fuera del portal</span>` : badge('Sin ficha', 'warn');
 const areasCat = () => [...new Set(S.cursos.map(c => c.area).filter(Boolean))].sort();
 // personas cuyo puesto está entre los destinatarios del curso
 export const destinatarios = c => (c.puestos || []).length ? S.personas.filter(p => p.puesto && c.puestos.some(x => norm(x) === norm(p.puesto))) : [];
@@ -55,8 +56,8 @@ export function cursos(el) {
       ...(PL ? [] : [{ k: 'estado', l: 'Coursebox', v: x => x.c.estado, html: x => estadoBadge(x.c.estado) },
       { k: 'flujo', l: 'Aprobación', v: x => FLUJO.indexOf(x.c.flujo || 'Borrador'), html: x => flujoBadge(x.c.flujo) + (incongruencia(x.c) ? ' ' + incongruenciaBadge(x.c) : '') }]),
       { k: 'dur', l: 'Horas', num: 1, v: x => x.c.duracion ?? -1, html: x => R && puedeEditarCurso(x.c) ? `<input class="inl num" type="number" min="0" step="0.5" data-dur="${esc(x.c.id)}" value="${x.c.duracion ?? ''}" aria-label="Horas de ${esc(x.c.nombre)}">` : x.c.duracion == null ? '<span class="muted">—</span>' : fN(x.c.duracion) },
-      { k: 'ficha', l: 'Ficha', cls: 'opt', v: x => tieneFicha(x.c) ? 1 : 0, html: x => tieneFicha(x.c) ? badge('Sí', 'ok') : badge('No', 'warn') },
-      { k: 'dest', l: 'Dirigido a', num: 1, cls: 'opt', v: x => (x.c.puestos || []).length, html: x => (x.c.puestos || []).length ? `<span data-tip="${esc(esc(resumenDest(x.c)))}" tabindex="0" aria-label="${fN(x.c.puestos.length)} puestos. ${esc(resumenDest(x.c).replace(/\n/g, '. '))}">${fN(x.c.puestos.length)}</span>` : '<span class="muted">—</span>' },
+      { k: 'ficha', l: 'Ficha', cls: 'opt', v: x => tieneFicha(x.c) ? 2 : x.c.fichaMatriz ? 1 : 0, html: x => fichaBadge(x.c) },
+      { k: 'dest', l: 'Puestos destinatarios', num: 1, cls: 'opt', v: x => (x.c.puestos || []).length, html: x => (x.c.puestos || []).length ? `<span data-tip="${esc(esc(resumenDest(x.c)))}" tabindex="0" aria-label="${pl(x.c.puestos.length, 'puesto', 'puestos')}. ${esc(resumenDest(x.c).replace(/\n/g, '. '))}">${fN(x.c.puestos.length)}</span>` : '<span class="muted">—</span>' },
       ...(PL ? [] : [{ k: 'ins', l: 'Inscritos · terminado', num: 1, v: x => x.r.inscritos, html: x => x.r.inscritos ? `${fN(x.r.inscritos)}<br><small class="muted">${fP(x.r.terminados / x.r.inscritos)}</small>` : '<span class="muted">—</span>' }]),
     ], { empty: PL && !nPlan ? 'No hay cursos planeados: todos los del catálogo ya están en Coursebox.' : S.cursos.length ? 'Ningún curso coincide con los filtros.' : (esAdmin() ? 'Aún no hay cursos. Agrégalos con Nuevo curso o con Traer cambios de Coursebox.' : 'Aún no hay cursos. Un administrador debe darlos de alta.'), onClick: e => { const b = e.target.closest('[data-id]'); if (b) abrirCurso(b.dataset.id); } });
   };
@@ -68,7 +69,10 @@ export function cursos(el) {
       if (v != null && (isNaN(v) || v < 0)) { toast('Horas no válidas.', true); t.value = c.duracion ?? ''; return; }
       if (v === c.duracion) return;
       const antes = c.duracion; c.duracion = v;
-      if (await guardar(c, `Horas: ${antes ?? '—'} → ${v ?? '—'}`, {}, true)) { t.classList.add('saved'); setTimeout(() => t.classList.remove('saved'), 1200); }
+      if (await guardar(c, `Horas: ${antes ?? '—'} → ${v ?? '—'}`, {}, true)) {
+        t.classList.add('saved'); setTimeout(() => t.classList.remove('saved'), 1200);
+        toast(`Horas de ${c.codigo || c.nombre}: ${antes ?? '—'} → ${v ?? '—'}.`, false, { label: 'Deshacer', fn: async () => { const d = { ...S.cursos.find(x => x.id === c.id), duracion: antes }; if (await guardar(d, `Horas: ${v ?? '—'} → ${antes ?? '—'} (deshecho)`, {}, true)) { const i = document.querySelector(`[data-dur="${CSS.escape(c.id)}"]`); if (i) i.value = antes ?? ''; } } });
+      }
     }
   });
   el.addEventListener('click', async e => {
@@ -85,8 +89,11 @@ export function cursos(el) {
     $('#sinCat').innerHTML = `<details class="box msg warn"><summary>${IX.sinCatalogo.length} cursos del reporte de Coursebox no están en el catálogo</summary>
       <ul class="list-plain">${IX.sinCatalogo.map((s, i) => `<li><span><span class="code">${esc(s.codigo || 'sin código')}</span>${esc(s.nombre)} · ${fN(s.filas)} inscritos</span><button class="btn secondary s" data-add="${i}">Agregar al catálogo</button></li>`).join('')}</ul></details>`;
     $('#sinCat').onclick = async e => { const b = e.target.closest('[data-add]'); if (!b) return; const s = IX.sinCatalogo[+b.dataset.add];
-      const c = nuevoCurso({ id: cursoId(s.codigo, s.nombre), codigo: s.codigo, nombre: s.nombre, area: areaDeCodigo(s.codigo), estado: 'Público', flujo: 'Publicado', duracion: s.duracion || null });
-      await guardar(c, 'Agregado al catálogo desde el reporte de Coursebox'); };
+      // estado, horas e id salen de la consulta diaria; si no aparece ahí, entra como borrador para revisarlo
+      const x = (S.fotoCB?.datos?.cursos || []).find(y => { const sp = splitCodigo(y.nombre); return (s.codigo && sp.codigo === s.codigo.toUpperCase()) || norm(sp.nombre) === norm(s.nombre) || norm(y.nombre) === norm(s.nombre); });
+      const est = x ? estadoCB(x) : 'Borrador';
+      const c = nuevoCurso({ id: cursoId(s.codigo, s.nombre), codigo: s.codigo, nombre: s.nombre, area: areaDeCodigo(s.codigo), estado: est, flujo: est === 'Borrador' ? 'Borrador' : 'Publicado', duracion: s.duracion || numH(x?.horas), ...(x ? { cbId: x.id } : {}) });
+      await guardar(c, `Agregado al catálogo desde el reporte de Coursebox${x ? ` (en Coursebox: ${est})` : ' (no apareció en la consulta diaria: revisa su estado)'}`); };
   }
   const m = /#cursos\/(.+)/.exec(location.hash); if (m) { const id = decodeURIComponent(m[1]); if (id === 'nuevo') { if (puedeCrear) abrirCurso(null); } else if (id === 'coursebox') { if (esAdmin()) compararCoursebox(); } else abrirCurso(id); }
 }
@@ -126,7 +133,7 @@ export function abrirCurso(id, pane = 'datos') {
   // la dirección conserva el módulo desde el que se abrió (Cursos o Aprobación)
   const base = /^#aprobacion/.test(location.hash) ? 'aprobacion' : 'cursos';
   if (id) history.replaceState(null, '', `#${base}/${encodeURIComponent(id)}`);
-  openDrawer(id ? c.nombre : 'Nuevo curso', id ? `${esc(c.codigo)} · ${flujoBadge(c.flujo)} · <b>${fN(r.inscritos)}</b> inscritos, <b>${fN(r.terminados)}</b> terminados` : 'Regístralo aquí; queda en Planeados. Luego créalo en Coursebox como borrador y, cuando aparezca en En Coursebox, envíalo a revisión.', `
+  openDrawer(id ? c.nombre : 'Nuevo curso', id ? `${esc(c.codigo)} · ${flujoBadge(c.flujo)} · <b>${fN(r.inscritos)}</b> ${r.inscritos === 1 ? 'inscrito' : 'inscritos'}, <b>${fN(r.terminados)}</b> ${r.terminados === 1 ? 'terminado' : 'terminados'}` : 'Regístralo aquí; queda en Planeados. Luego créalo en Coursebox como borrador y, cuando aparezca en En Coursebox, envíalo a revisión.', `
     ${tabsHtml}<div ${paneAttr('datos')}>
     <form id="fc" class="stack-v">
       <div class="form-grid">
@@ -139,7 +146,7 @@ export function abrirCurso(id, pane = 'datos') {
         <div class="fld full"><span class="label">Estado en Coursebox</span><div>${id && !planeado(c) ? estadoBadge(c.estado) : '<span class="muted">Aún no existe en Coursebox</span>'}${incongruencia(c) ? ' ' + incongruenciaBadge(c) : ''}</div>
           <span class="hint">${id ? 'Se lee de Coursebox cada mañana: para cambiarlo, cámbialo en Coursebox.' : 'Queda en Planeados hasta que lo crees en Coursebox; la consulta de cada mañana lo detecta (o pulsa Traer cambios de Coursebox).'}</span></div>
       </div>
-      <div class="dest"><div class="dest-h"><span class="label">Dirigido a</span><span class="hint" id="dest-n"></span></div>
+      <div class="dest"><div class="dest-h"><span class="label">Puestos destinatarios</span><span class="hint" id="dest-n"></span></div>
         <div class="dest-areas" id="dest-areas"></div>
         ${edit ? `<details class="box" id="dest-add"><summary>Agregar grupo de puestos o puesto${esAdmin() ? '' : ' (solo para este curso)'}</summary>
           <div class="form-grid" style="margin-top:10px"><label class="fld"><span class="label">Grupo de puestos</span><input id="na-g" list="dl-grp" placeholder="Existente o nuevo"><datalist id="dl-grp">${grupos.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
@@ -158,7 +165,7 @@ export function abrirCurso(id, pane = 'datos') {
     ${id ? `
     <section ${paneAttr('flujo')}><h3 class="sr-only">Flujo de aprobación</h3><ol class="flujo">${FLUJO.filter(f => f !== 'Devuelto' || c.flujo === 'Devuelto').map(f => `<li class="${f === (c.flujo || 'Borrador') ? 'on' : FLUJO.indexOf(f) < FLUJO.indexOf(c.flujo || 'Borrador') && f !== 'Devuelto' ? 'done' : ''}">${flujoNombre(f)}</li>`).join('')}</ol>
       <div class="actions">${accionesFlujo(c)}${puedeVer('fichas') ? `<a class="btn secondary s" href="#fichas/${encodeURIComponent(c.id)}">${tieneFicha(c) ? 'Ver ficha técnica' : 'Crear ficha técnica'}</a>` : ''}${puedeVer('correos') ? `<button class="btn secondary s" data-correo="lanzamiento">Correo de lanzamiento</button>` : ''}</div>
-      ${(c.historial || []).length ? `<ul class="hist">${[...c.historial].reverse().map(h => `<li><b>${esc(h.accion)}</b>${h.comentario ? ': ' + esc(h.comentario) : ''}<small>${fDate(h.fecha)} · ${esc(h.nombre || h.por)}</small></li>`).join('')}</ul>` : ''}
+      ${(c.historial || []).length ? `<ul class="hist">${[...c.historial].reverse().map(h => `<li><b>${esc(accionLegible(h.accion))}</b>${h.comentario ? ': ' + esc(h.comentario) : ''}<small>${fDate(h.fecha)} · ${esc(h.nombre || h.por)}</small></li>`).join('')}</ul>` : ''}
     </section>
     <div ${paneAttr('inscritos')}><section><h3 class="sr-only">Inscritos</h3>
       ${esAdmin() && enCB(c0) ? `<div class="actions ins-acc" style="margin-top:0"><button type="button" class="btn secondary s" id="c-insc">Inscribir personas</button>${r.inscritos ? '<button type="button" class="btn ghost s" id="c-baja" disabled>Dar de baja</button><span class="hint" id="c-nsel"></span>' : ''}</div>` : ''}
@@ -228,7 +235,8 @@ export function abrirCurso(id, pane = 'datos') {
         c.notas = $('#c-notas', body).value;
         if (!id) { c.id = cursoId(cod, nom); if (S.cursos.some(x => x.id === c.id)) return toast('Ya existe un curso con ese código.', true); if (!esAdmin() && !(S.me.areas || []).includes(c.area)) return toast('Solo puedes crear cursos de tus áreas: ' + (S.me.areas || []).join(', '), true); }
         if ((!id || cod !== (c0.codigo || '').toUpperCase()) && !confirmarCodigo(cod, c.id)) return;
-        if (!await guardar(c, id ? null : 'Curso registrado (en desarrollo)', {}, true)) return;
+        const cambioDur = id && (c0.duracion ?? null) !== (c.duracion ?? null);
+        if (!await guardar(c, id ? (cambioDur ? `Horas: ${c0.duracion ?? '—'} → ${c.duracion ?? '—'}` : null) : 'Curso registrado (en desarrollo)', {}, true)) return;
         sucio = false;
         if (!id) { history.replaceState(null, '', '#cursos/' + encodeURIComponent(c.id)); toast(planeado(c) ? 'Curso registrado en Planeados. Siguiente paso: créalo en Coursebox como borrador.' : 'Curso registrado.'); rerender(); return abrirCurso(c.id); }
         closeDrawer(true); rerender();
@@ -269,7 +277,7 @@ function accionesFlujo(c) {
 }
 async function accionFlujo(c, k) {
   if (k === 'enviar') {
-    if (!S.fichas.some(f => f.id === c.id) && !confirm('Este curso aún no tiene ficha técnica, que el procedimiento pide al Experto. ¿Enviarlo a revisión de todos modos?')) return;
+    if (!S.fichas.some(f => f.id === c.id) && !await confirmar('Este curso aún no tiene ficha técnica, que el procedimiento pide al Experto. ¿Enviarlo a revisión de todos modos?', 'Enviar sin ficha')) return;
     c.flujo = 'En revisión'; if (await guardar(c, 'Enviado a revisión del gerente')) ofrecerCorreo(c, 'revision');
   } else if (k === 'revisar') revisar(c);
   else if (k === 'publicar') publicar(c);
@@ -322,10 +330,11 @@ export function aprobacion(el) {
   const cs = S.cursos.filter(c => enAlcance(c.area) && !planeado(c));
   // solo movimientos del flujo; horas, estado y sincronizaciones quedan en el historial de cada curso
   const reg = cs.flatMap(c => (c.historial || []).filter(h => FLUJO_ACC.test(h.accion || '')).map(h => ({ ...h, curso: c }))).sort((a, b) => b.fecha.localeCompare(a.fecha));
-  const DESC = { 'Borrador': 'El Experto lo desarrolla', 'En revisión': 'Espera revisión del Gerente', 'Devuelto': 'Con comentarios del Gerente', 'Aprobado': 'Listo para publicar', 'Publicado': 'Disponible en Coursebox' };
+  const DESC = { 'Borrador': 'El Experto lo desarrolla', 'En revisión': 'Espera revisión del Gerente', 'Devuelto': 'Con comentarios del Gerente', 'Aprobado': 'Listo para publicar', 'Publicado': 'Publicado según el flujo' };
   el.innerHTML = `<div class="page-title"><div><h2>Aprobación y publicación</h2><p class="lead">El Experto desarrolla el curso y lo envía a revisión; el Gerente lo revisa con el checklist y lo aprueba o lo devuelve; el Administrador hace la verificación técnica y lo publica.</p></div>
     <div class="actions" style="margin:0"><button class="btn secondary" id="xreg">Descargar registro</button></div></div>
     <ol class="lanes" aria-label="Etapas del flujo">${FLUJO.map(f => { const n = cs.filter(c => (c.flujo || 'Borrador') === f).length; return `<li><button type="button" class="lane ${TONO[f]} ${n ? '' : 'zero'}" data-f="${f}"><span class="v">${fN(n)}</span><span class="k">${flujoNombre(f)}</span><span class="d">${DESC[f]}</span></button></li>`; }).join('')}</ol>
+    ${cs.filter(incongruencia).length ? `<p class="msg warn">${pl(cs.filter(incongruencia).length, 'curso no coincide', 'cursos no coinciden')} con su estado en Coursebox (por ejemplo, Publicado en el flujo y Borrador allá). <button type="button" class="linkbtn" data-f="__inc">Verlos</button></p>` : ''}
     <div class="ap-grid">
       <section class="panel-s"><div class="card-h"><h2 id="lt">En revisión</h2><span class="hint" id="ln"></span></div><div id="lista"></div></section>
       <section class="panel-s"><div class="card-h"><h2>Registro de aprobaciones</h2><span class="hint">${fN(reg.length)} movimientos</span></div>
@@ -334,11 +343,11 @@ export function aprobacion(el) {
     </div>`;
   let sel = cs.some(c => c.flujo === 'En revisión') ? 'En revisión' : 'Borrador', lim = 25;
   const draw = () => {
-    $('#lt').textContent = flujoNombre(sel);
-    const l = cs.filter(c => (c.flujo || 'Borrador') === sel).sort((a, b) => col.compare(a.codigo, b.codigo));
+    $('#lt').textContent = sel === '__inc' ? 'No coinciden con Coursebox' : flujoNombre(sel);
+    const l = cs.filter(c => sel === '__inc' ? incongruencia(c) : (c.flujo || 'Borrador') === sel).sort((a, b) => col.compare(a.codigo, b.codigo));
     $('#ln').textContent = l.length === 1 ? '1 curso' : fN(l.length) + ' cursos';
     $('#lista').innerHTML = l.length ? `<ul class="ap-list">${l.map(c => { const u = [...(c.historial || [])].pop(); return `<li><div class="ap-main"><span class="code">${esc(c.codigo)}</span><button class="cname-btn" data-id="${esc(c.id)}">${esc(c.nombre)}</button>${u ? `<small class="muted">${esc(u.accion)} · ${fDate(u.fecha)}</small>` : ''}</div>
-      <div class="ap-side"><div class="ap-badges">${S.fichas.some(f => f.id === c.id) ? badge('Con ficha', 'ok') : badge('Sin ficha', 'warn')}${estadoBadge(c.estado, true)}</div>${accionTarjeta(c)}</div></li>`; }).join('')}</ul>` : `<p class="empty">No hay cursos en “${esc(flujoNombre(sel))}”.</p>`;
+      <div class="ap-side"><div class="ap-badges">${fichaBadge(c)}${estadoBadge(c.estado, true)}${incongruencia(c) ? incongruenciaBadge(c) : ''}</div>${accionTarjeta(c)}</div></li>`; }).join('')}</ul>` : `<p class="empty">${sel === '__inc' ? 'Todos los cursos coinciden con Coursebox.' : `No hay cursos en “${esc(flujoNombre(sel))}”.`}</p>`;
     $$('.lane', el).forEach(k => k.setAttribute('aria-pressed', k.dataset.f === sel));
   };
   const drawReg = () => {
@@ -526,7 +535,7 @@ function pintarComparacion() {
     b.addEventListener('click', async e => {
       const u = e.target.closest('[data-usar]'), ag = e.target.closest('[data-agregar]'), todas = e.target.closest('#cbTodas');
       if (u) { u.disabled = true; await usarCoursebox(R.dif.filter(p => p.c.id === u.dataset.usar)); }
-      else if (todas) { if (!confirm(`¿Actualizar ${pl(R.dif.length, 'curso', 'cursos')} del catálogo con el estado y las horas de Coursebox? Queda en el historial de cada curso.`)) return; todas.disabled = true; await usarCoursebox(R.dif); }
+      else if (todas) { if (!await confirmar(`¿Actualizar ${pl(R.dif.length, 'curso', 'cursos')} del catálogo con el estado y las horas de Coursebox? Queda en el historial de cada curso.`, 'Traer todas al portal')) return; todas.disabled = true; await usarCoursebox(R.dif); }
       else if (ag) { ag.disabled = true; const x = R.soloCB.find(y => y.id === ag.dataset.agregar);
         const c = nuevoCurso({ id: cursoId(x.codigo, x.nombreCorto), codigo: x.codigo, nombre: x.nombreCorto, area: areaDeCodigo(x.codigo), estado: x.estado, flujo: x.estado === 'Borrador' ? 'Borrador' : 'Publicado', duracion: x.horas, cbId: x.id });
         if (S.cursos.some(y => y.id === c.id)) { toast('Ya hay un curso con ese código en el catálogo.', true); ag.disabled = false; return; }
@@ -584,7 +593,7 @@ async function actualizarCoursebox() {
     b.addEventListener('change', e => { const id = e.target.dataset.ac; if (id == null) return; e.target.checked ? sel.add(id) : sel.delete(id); cuenta(); });
     ok.onclick = async () => {
       const env = lista.filter(p => sel.has(p.c.id));
-      if (!confirm(`Se cambiará la duración de ${pl(env.length, 'curso', 'cursos')} en Coursebox. Los participantes lo verán de inmediato. ¿Continuar?`)) return;
+      if (!await confirmar(`Se cambiará la duración de ${pl(env.length, 'curso', 'cursos')} en Coursebox. Los participantes lo verán de inmediato. ¿Continuar?`, 'Enviar horas a Coursebox')) return;
       ok.disabled = true; const out = $('#ac-res', b), bien = [], mal = [];
       for (const [i, p] of env.entries()) {
         out.innerHTML = `<p class="msg">Enviando ${i + 1} de ${env.length}: ${esc(p.c.codigo || p.c.nombre)}…</p>`;

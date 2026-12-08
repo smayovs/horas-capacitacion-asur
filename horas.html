@@ -875,24 +875,24 @@ main{flex:1 0 auto;width:100%}
     <div class="pan-empty" id="pan-empty"></div>
     <div class="dur-warn" id="dur-warn" hidden></div>
     <div class="split" id="sec-mes">
-      <section class="panel-s"><div class="sec-head"><div><h2>Inscripciones y terminaciones</h2><p class="lead">Por mes. Pulsa una barra para ver quiénes son.</p></div><ul class="legend"><li><i style="background:var(--neutral-bar)"></i>Inscripciones</li><li><i style="background:var(--st-T)"></i>Terminaciones</li></ul></div><div class="chart" id="ch-mes"></div></section>
+      <section class="panel-s"><div class="sec-head"><div><h2>Inscripciones y terminaciones</h2><p class="lead">Por mes. Pulsa una barra para ver quiénes son.</p></div><ul class="legend"><li><i style="background:var(--neutral-bar)"></i>Inscripciones</li><li><i style="background:var(--st-T)"></i>Terminadas</li></ul></div><div class="chart" id="ch-mes"></div></section>
       <section class="panel-s"><div class="sec-head"><div><h2>Horas de cursos terminados</h2><p class="lead">Acumuladas mes a mes según la fecha de término. No incluye el avance parcial.</p></div></div><div class="chart" id="ch-acum"></div></section>
     </div>
     <section class="panel-s" id="sec-curso"><div class="sec-head"><div><h2>Avance por curso</h2><p class="lead">Inscripciones de cada curso según su estado. Pulsa un tramo para ver a las personas.</p></div><ul class="legend"><li><i style="background:var(--st-T)"></i>Terminado</li><li><i style="background:var(--st-P)"></i>En progreso</li><li><i style="background:var(--st-S)"></i>Sin iniciar</li></ul></div><div class="hrows" id="ch-curso"></div></section>
     <div class="split" id="sec-area">
-      <section class="panel-s"><h2>Terminación por área</h2><p class="lead">Porcentaje de inscripciones terminadas en cada área de inscripción de Coursebox.</p><div class="blist" id="ch-area"></div></section>
+      <section class="panel-s"><h2>Terminación por área de la persona</h2><p class="lead">Porcentaje de inscripciones terminadas en cada área de inscripción de Coursebox.</p><div class="blist" id="ch-area"></div></section>
       <section class="panel-s"><h2>Avance de las personas</h2><p class="lead">Personas según su avance promedio en todos sus cursos.</p><div class="hist" id="ch-hist"></div><h3 class="sub-h">Más horas por completar</h3><div class="blist" id="ch-top"></div></section>
     </div>
   </section>
 
   <section class="pane" id="p-cursos" hidden>
-    <div class="page-title"><h2>Cursos</h2><p class="lead" id="cursos-lead"></p></div>
+    <div class="page-title"><h2>Horas por curso</h2><p class="lead" id="cursos-lead"></p></div>
     <div id="curso-det"></div>
     <div class="panel-s"><div id="t-cursos"></div></div>
   </section>
 
   <section class="pane" id="p-personas" hidden>
-    <div class="page-title"><h2>Personas</h2><p class="lead">Horas acumuladas y por completar de cada persona, con los cursos que coinciden con los filtros. Pulsa un nombre para ver sus cursos.</p></div>
+    <div class="page-title"><h2>Horas por persona</h2><p class="lead">Horas acumuladas y por completar de cada persona, con los cursos que coinciden con los filtros. Pulsa un nombre para ver sus cursos.</p></div>
     <div class="panel-s"><div id="t-personas"></div></div>
   </section>
 
@@ -985,7 +985,7 @@ const pl=(n,a,b)=>`${fN(n)} ${n===1?a:b}`;
 const d1=n=>n.toLocaleString('es-MX',{maximumFractionDigits:1});
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const col=new Intl.Collator('es',{sensitivity:'base',numeric:true});
-const TABS=[['panorama','Panorama'],['cursos','Horas por curso'],['personas','Horas por persona'],['detalle','Detalle'],['informes','Informes'],['actualizar','Subir reporte']]; // los usuarios se administran en el portal: Configuración › Usuarios
+const TABS=[['panorama','Panorama'],['cursos','Horas por curso'],['personas','Horas por persona'],['detalle','Detalle'],['informes','Informes'],['actualizar','Subir reporte de avance']]; // los usuarios se administran en el portal: Configuración › Usuarios
 const ADMIN_TABS=['actualizar','usuarios'];
 const EST={T:'Terminado',P:'En progreso',S:'Sin iniciar'};
 const ESTF={T:'Terminado',P:'En progreso',S:'Sin iniciar',N:'Sin terminar'};
@@ -1275,7 +1275,7 @@ function renderMeses(rows){
   const ins={},ter={};rows.forEach(r=>{if(r.ins)(ins[pKey(r.ins)]=ins[pKey(r.ins)]||[]).push(r);if(r.est==='T'&&r.fin)(ter[pKey(r.fin)]=ter[pKey(r.fin)]||[]).push(r)});
   const ms=monthRange([...Object.keys(ins),...Object.keys(ter)]),mx=Math.max(1,...ms.map(k=>Math.max((ins[k]||[]).length,(ter[k]||[]).length)));
   $('#ch-mes').innerHTML=ms.length?`<div class="cols">${ms.map((k,i)=>{const a=ins[k]||[],b=ter[k]||[];
-    return `<div class="col"><span class="n">${b.length||''}</span><div class="pair"><button class="bar ins" style="height:${a.length/mx*100}%;animation-delay:${i*40}ms"${dr('mi'+k,{title:`Inscripciones de ${pLab(k)}`,mode:'ins',rows:a})}${tipAttr(`${pLab(k)} · ${fN(a.length)} inscripciones`)} aria-label="${pLab(k)}: ${a.length} inscripciones"></button><button class="bar ter" style="height:${b.length/mx*100}%;animation-delay:${i*40+20}ms"${dr('mt'+k,{title:`Terminaciones de ${pLab(k)}`,mode:'ins',rows:b})}${tipAttr(`${pLab(k)} · ${fN(b.length)} terminaciones`)} aria-label="${pLab(k)}: ${b.length} terminaciones"></button></div><span class="x">${MES[+k.slice(5)-1]}${+k.slice(5)===1||i===0?`<span class="yr"> ${k.slice(2,4)}</span>`:''}</span></div>`}).join('')}</div>`:'<p class="lead">Sin fechas suficientes.</p>'}
+    return `<div class="col"><span class="n">${b.length||''}</span><div class="pair"><button class="bar ins" style="height:${a.length/mx*100}%;animation-delay:${i*40}ms"${dr('mi'+k,{title:`Inscripciones de ${pLab(k)}`,mode:'ins',rows:a})}${tipAttr(`${pLab(k)} · ${fN(a.length)} inscripciones`)} aria-label="${pLab(k)}: ${a.length} inscripciones"></button><button class="bar ter" style="height:${b.length/mx*100}%;animation-delay:${i*40+20}ms"${dr('mt'+k,{title:`Terminadas en ${pLab(k)}`,mode:'ins',rows:b})}${tipAttr(`${pLab(k)} · ${fN(b.length)} terminaciones`)} aria-label="${pLab(k)}: ${b.length} terminaciones"></button></div><span class="x">${MES[+k.slice(5)-1]}${+k.slice(5)===1||i===0?`<span class="yr"> ${k.slice(2,4)}</span>`:''}</span></div>`}).join('')}</div>`:'<p class="lead">Sin fechas suficientes.</p>'}
 function renderAcum(done){
   const by={};done.forEach(r=>{if(r.fin)(by[pKey(r.fin)]=by[pKey(r.fin)]||[]).push(r)});const ms=monthRange(Object.keys(by));
   if(!ms.length){$('#ch-acum').innerHTML='<p class="lead">Todavía no hay terminaciones con fecha.</p>';return}
@@ -1529,7 +1529,7 @@ const resetLim=()=>{lim.personas=lim.detalle=200};
    ver supabase/informes.sql) y el informe en curso también se guarda en este navegador para no perder cambios. */
 const LS_REP='asur-horas-informe';
 const SEC_T={portada:'Portada',resumen:'Resumen',grafica:'Gráfica',tabla:'Tabla',texto:'Texto'};
-const CHARTS={mes:'Inscripciones y terminaciones por mes',acum:'Horas de cursos terminados, acumuladas por mes',curso:'Avance por curso',horasCurso:'Horas acumuladas por curso',area:'Terminación por área',hist:'Personas según su avance'};
+const CHARTS={mes:'Inscripciones y terminaciones por mes',acum:'Horas de cursos terminados, acumuladas por mes',curso:'Avance por curso',horasCurso:'Horas acumuladas por curso',area:'Terminación por área de la persona',hist:'Personas según su avance'};
 const TABLES={cursos:'Resumen por curso',areas:'Resumen por área',personas:'Horas por persona',pendientes:'Inscripciones pendientes'};
 const ORD={cursos:[['horas','Más horas'],['n','Más inscritos'],['tasa','Menor terminación'],['curso','Nombre del curso']],
   areas:[['tasa','Menor terminación'],['horas','Más horas'],['area','Nombre del área']],
@@ -1585,7 +1585,7 @@ function chartData(kind,rows){
   if(kind==='mes'){const ins={},ter={};rows.forEach(r=>{if(r.ins)ins[pKey(r.ins)]=(ins[pKey(r.ins)]||0)+1;if(r.est==='T'&&r.fin)ter[pKey(r.fin)]=(ter[pKey(r.fin)]||0)+1});
     const ms=monthRange([...Object.keys(ins),...Object.keys(ter)]);
     return {dir:'col',labels:ms.map(pLab),short:ms.map((k,i)=>MES[+k.slice(5)-1]+(i===0||k.slice(5)==='01'?' '+k.slice(2,4):'')),fmt:fN,dec:0,
-      series:[{name:'Inscripciones',values:ms.map(k=>ins[k]||0),color:C.grey},{name:'Terminaciones',values:ms.map(k=>ter[k]||0),color:C.teal}]}}
+      series:[{name:'Inscripciones',values:ms.map(k=>ins[k]||0),color:C.grey},{name:'Terminadas',values:ms.map(k=>ter[k]||0),color:C.teal}]}}
   if(kind==='acum'){const by={};rows.forEach(r=>{if(r.est==='T'&&r.fin)by[pKey(r.fin)]=(by[pKey(r.fin)]||0)+r.horas});const ms=monthRange(Object.keys(by));let a=0;
     return {dir:'line',labels:ms.map(pLab),short:ms.map((k,i)=>MES[+k.slice(5)-1]+(i===0||k.slice(5)==='01'?' '+k.slice(2,4):'')),fmt:fH,dec:1,
       series:[{name:'Horas acumuladas',values:ms.map(k=>(a+=by[k]||0,+a.toFixed(1))),color:C.navy}]}}

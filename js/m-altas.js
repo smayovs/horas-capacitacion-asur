@@ -34,7 +34,7 @@ export function generarPw() {
 }
 
 export default async function altas(el) {
-  O = O || opc(); PW = PW || (O.recordar ? localStorage.getItem(LS_PW) || '' : '');
+  O = O || opc(); localStorage.removeItem(LS_PW); PW = PW || (O.recordar ? sessionStorage.getItem(LS_PW) || '' : ''); // solo mientras esté abierta esta pestaña (antes se guardaba en texto plano sin caducar)
   const cat = await empresas();
   const lotes = [...S.altas].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
   el.innerHTML = `<div class="page-title"><div><h2>Altas en Coursebox</h2><p class="lead">${esAdmin() ? 'Junta las plantillas que envían las empresas o captura altas individuales, revisa la validación y descarga el CSV con el formato exacto de importación de Coursebox, un archivo por grupo.' : 'Prepara la lista de personas a dar de alta y envíala como solicitud al equipo de administración del portal.'}</p></div>
@@ -65,7 +65,7 @@ export default async function altas(el) {
           <div class="full" id="pw-box" ${O.pwModo === 'generica' ? '' : 'hidden'}>
             <div class="pw-row"><label class="fld"><span class="label">Contraseña genérica</span><input id="o-pw" type="password" autocomplete="off" spellcheck="false" value="${esc(PW)}"></label><button class="btn ghost" type="button" id="o-ver" aria-pressed="false">Mostrar</button><button class="btn secondary" type="button" id="o-gen">Generar</button></div>
             <ul class="pw-rules" id="pw-rules"></ul>
-            <label class="check"><input type="checkbox" id="o-rec" ${O.recordar ? 'checked' : ''}> Recordarla en este navegador (no se guarda en el portal)</label>
+            <label class="check"><input type="checkbox" id="o-rec" ${O.recordar ? 'checked' : ''}> Recordarla mientras esta pestaña esté abierta (no se guarda en el portal)</label>
             <p class="hint">Se escribe en la columna “Password (optional)”. Pide en el correo de bienvenida que la cambien al primer ingreso.</p>
           </div>
           <label class="check full"><input type="checkbox" id="o-grupo" ${O.porGrupo ? 'checked' : ''}> Un archivo por grupo de Coursebox</label>
@@ -87,7 +87,7 @@ export default async function altas(el) {
       <span class="actions" style="margin:0">${badge(l.estado, l.estado === 'Importado' ? 'ok' : l.estado === 'Solicitado' ? 'warn' : 'info')}<button class="btn secondary s" data-abrir="${esc(l.id)}">Abrir</button>${esAdmin() && l.estado !== 'Importado' ? `<button class="btn s" data-imp="${esc(l.id)}">Marcar importado</button>` : ''}</span></li>`).join('')}</ul>` : '<p class="hint">Aún no hay lotes.</p>'}</section>`;
 
   const reglas = () => { const p = $('#o-pw').value; $('#pw-rules').innerHTML = REGLAS_PW.map(([t, f]) => `<li class="${f(p) ? 'ok' : ''}">${t}</li>`).join(''); };
-  const saveO = () => { localStorage.setItem(LS_OPC, JSON.stringify(O)); if (O.recordar && PW) localStorage.setItem(LS_PW, PW); else localStorage.removeItem(LS_PW); };
+  const saveO = () => { localStorage.setItem(LS_OPC, JSON.stringify(O)); if (O.recordar && PW) sessionStorage.setItem(LS_PW, PW); else sessionStorage.removeItem(LS_PW); };
   reglas();
   $('#o-pwm').onchange = e => { O.pwModo = e.target.value; $('#pw-box').hidden = O.pwModo !== 'generica'; saveO(); drawLote(); };
   $('#o-pw').oninput = e => { PW = e.target.value; reglas(); saveO(); drawLote(); };

@@ -1,5 +1,5 @@
 // Personas: quién está en Coursebox, de qué empresa y puesto, qué cursos tiene y cuáles le faltan
-import { $, $$, esc, fN, fP, pl, fDate, toast, table, openDrawer, closeDrawer, opts, badge, norm, col, xlsxDownload, hoy, dropHTML, dropZone, uid, isEmail, armar } from './util.js';
+import { $, $$, esc, fN, fP, pl, fDate, toast, table, openDrawer, closeDrawer, opts, badge, norm, col, xlsxDownload, hoy, dropHTML, dropZone, uid, isEmail, armar, confirmar } from './util.js';
 import { S, store, esAdmin, IX, estadoFila, EST, nombreCompleto, esASUR, puedeVer, puedeGrupos, gruposP, gruposTodos, canalesP, canalesCB, guardarGrupo, borrarGrupo, cbUsuarios, DEMO } from './datos.js';
 import { flujoCanal } from './m-grupos.js';
 import { enCB, abrirInscribir, abrirBaja, inscribirSeleccion } from './m-inscripciones.js';
@@ -22,8 +22,9 @@ export default function personas(el) {
   const dupIds = new Set(duplicados().flat().map(p => p.id));
   const empresas = [...new Set(S.personas.map(p => p.empresa).filter(Boolean))].sort(col.compare);
   const puestos = [...new Set(S.personas.map(p => p.puesto).filter(Boolean))].sort(col.compare);
+  if (!empresas.length) F.empresa = ''; if (!puestos.length) F.puesto = ''; // sin control a la vista no hay filtro
   const nDup = duplicados().length;
-  el.innerHTML = `<div class="page-title"><div><h2>Personas</h2><p class="lead">Usuarios de la plataforma con su empresa y puesto, sus cursos y los que les faltan según los puestos destinatarios de cada curso. Pulsa un nombre para ver el detalle.</p></div>
+  el.innerHTML = `<div class="page-title"><div><h2>Personas</h2><p class="lead">Cuentas de Coursebox (participantes) con su empresa y puesto, sus cursos y los que les faltan según los puestos destinatarios de cada curso. Pulsa un nombre para ver el detalle.</p></div>
     <div class="actions" style="margin:0">${esAdmin() && !DEMO ? '<button class="btn" id="lote">Asignación de empresas o dependencias</button>' : ''}<button class="btn secondary" id="xls">Descargar Excel</button></div></div>
     ${!S.personas.some(p => p.empresa || p.puesto) && S.personas.length ? '<p class="msg warn">Coursebox entrega la empresa y el puesto vacíos, así que esas columnas no se muestran todavía. Se llenan con las altas que generes en el portal, editando a cada persona o con <b>Asignación de empresas o dependencias</b>, que además las envía a Coursebox. Con el puesto capturado, el portal sabe qué cursos le faltan.</p>' : ''}
     <div class="toolbar">
@@ -215,7 +216,7 @@ function asignarEmpresa(lista) {
       e.preventDefault();
       const v = $('#ae-e', body).value.trim(), cb = $('#ae-cb', body).checked, o = $('#ae-res', body), b = $('#ae-ok', body);
       if (!v) return toast('Escribe la empresa.', true);
-      if (cb && !confirm(`Se asignará “${v}” a ${fN(lista.length)} ${lista.length === 1 ? 'persona' : 'personas'} en el portal y en Coursebox. En Coursebox solo cambian la empresa y, si ya lo tienen capturado, el puesto. ¿Continuar?`)) return;
+      if (cb && !await confirmar(`Se asignará “${v}” a ${fN(lista.length)} ${lista.length === 1 ? 'persona' : 'personas'} en el portal y en Coursebox. En Coursebox solo cambian la empresa y, si ya lo tienen capturado, el puesto. ¿Continuar?`, 'Asignar en Coursebox')) return;
       b.disabled = true;
       const nuevos = lista.map(p => ({ ...p, empresa: v, grupo: grupoDe(v) || p.grupo }));
       try {
@@ -263,7 +264,7 @@ async function previaCoursebox(lista, o, btn) {
       <div class="actions"><button type="button" class="btn" id="l-env">Enviar ${fN(cambian.length)} ${cambian.length === 1 ? 'cambio' : 'cambios'} a Coursebox</button></div>` : ''}
     ${nof.length ? `<details class="box"><summary>No encontrados en Coursebox (${fN(nof.length)})</summary><p class="hint">Coursebox no deja leer usuarios directamente: se buscan entre los inscritos de los cursos, así que no aparece quien no está inscrito en ninguno. ${nof.map(r => esc(r.email)).join(', ')}</p></details>` : ''}`;
   const env = $('#l-env', o); if (env) env.onclick = async () => {
-    if (!confirm(`Se cambiarán empresa y/o puesto de ${fN(cambian.length)} ${cambian.length === 1 ? 'persona' : 'personas'} en Coursebox. Solo esos dos campos. ¿Continuar?`)) return;
+    if (!await confirmar(`Se cambiarán empresa y/o puesto de ${fN(cambian.length)} ${cambian.length === 1 ? 'persona' : 'personas'} en Coursebox. Solo esos dos campos. ¿Continuar?`, 'Cambiar en Coursebox')) return;
     env.disabled = true; const sel = cambian.map(r => por.get(r.email));
     let fin;
     try { fin = await enLotes('enviar', sel, (i, n) => { o.innerHTML = `<p class="msg">Enviando a Coursebox… ${fN(Math.min(i + LOTE, n))} de ${fN(n)} personas.</p>`; }); }

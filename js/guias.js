@@ -6,23 +6,23 @@ const CB = 'capacitacionasur.coursebox.ai';
 // k: clave · t: título · archivo: cómo se llama · donde: dónde se sube en el portal · cuando: cada cuánto
 // pasos: lista de pasos (HTML permitido, texto propio) · ojo: avisos
 export const GUIAS = [
-  { k: 'usuarios', t: 'Lista de usuarios de Coursebox', archivo: 'users_AAAA-MM-DD.csv (solo si hace falta)', admin: true,
-    donde: '<a href="#config/fuentes">Configuración › Fuentes de datos</a> › Usuarios de Coursebox', cuando: 'Se actualiza sola cada mañana. Súbela solo si falta alguien o la actualización automática falló.',
+  { k: 'usuarios', t: 'Lista de cuentas de Coursebox', archivo: 'users_AAAA-MM-DD.csv (solo si hace falta)', admin: true,
+    donde: '<a href="#config/fuentes">Configuración › Fuentes de datos</a> › Cuentas de Coursebox', cuando: 'Se actualiza sola cada mañana. Súbela solo si falta alguien o la actualización automática falló.',
     pasos: [
-      'Normalmente no hay que hacer nada: cada mañana el portal trae de Coursebox a todos los usuarios (nombre, correo, empresa y puesto) y agrega a Personas a quien falte.',
+      'Normalmente no hay que hacer nada: cada mañana el portal trae de Coursebox las cuentas (nombre y correo; empresa y puesto solo si ya están capturados allá) y agrega a Personas a quien falte.',
       `Si necesitas a alguien antes de la siguiente consulta, entra a <b>${CB}</b> con tu cuenta de administrador.`,
       'Abre la pestaña <b>Usuarios</b> y haz clic en el botón de descarga (la flecha hacia abajo sobre una bandeja).',
-      'Se descarga un archivo llamado <code>users_</code> con la fecha, por ejemplo <code>users_2026-12-02.csv</code>. Suéltalo tal cual en la tarjeta <b>Usuarios de Coursebox</b>.',
+      'Se descarga un archivo llamado <code>users_</code> con la fecha, por ejemplo <code>users_2026-12-02.csv</code>. Suéltalo tal cual en la tarjeta <b>Cuentas de Coursebox</b>.',
     ],
     ojo: ['No lo abras ni lo guardes en Excel antes de subirlo: Excel cambia los acentos y los ceros.',
       'Si empresa y puesto vienen vacíos en Coursebox, el portal conserva los que ya capturaste.'] },
   { k: 'reporte', t: 'Reporte de avance de los cursos', archivo: 'all-courses_report_AAAA-MM-DD.csv', admin: true,
-    donde: '<a href="#config/fuentes">Configuración › Fuentes de datos</a> › Avance de los cursos (o <a href="#horas/actualizar">Horas › Subir reporte</a>)', cuando: 'Cada semana y antes de preparar un informe.',
+    donde: '<a href="#config/fuentes">Configuración › Fuentes de datos</a> › Reporte de avance (o <a href="#horas/actualizar">Horas › Subir reporte de avance</a>)', cuando: 'Cada semana y antes de preparar un informe.',
     pasos: [
       `Entra a <b>${CB}</b> con tu cuenta de administrador.`,
       'Abre la pestaña <b>Informes</b> y haz clic en el botón de descarga (la flecha hacia abajo sobre una bandeja).',
       'Se descarga un archivo llamado <code>all-courses_report_</code> con la fecha.',
-      'Suéltalo tal cual en la tarjeta <b>Avance de los cursos</b>. El portal te muestra cuántos cursos e inscripciones trae.',
+      'Suéltalo tal cual en la tarjeta <b>Reporte de avance</b>. El portal te muestra cuántos cursos e inscripciones trae.',
       'Revisa el resumen y pulsa <b>Publicar avance</b>. Desde ese momento todo el portal y Horas usan los datos nuevos.',
     ],
     ojo: ['La consulta diaria solo trae el total de inscritos por curso. Quién está inscrito, su avance, los terminados y las horas salen de este reporte.',
@@ -38,7 +38,7 @@ export const GUIAS = [
       'Revisa la ficha, completa lo que falte y dale <b>Guardar ficha</b>.',
     ],
     ojo: ['Las fichas creadas desde Coursebox quedan “Por revisar” hasta que alguien las abre y las guarda.',
-      'El perfil de participantes se llena con los puestos de Cursos › Dirigido a: captúralos antes y la ficha sale más completa.'] },
+      'El perfil de participantes se llena con los puestos de Cursos › Puestos destinatarios: captúralos antes y la ficha sale más completa.'] },
   { k: 'altas', mod: 'altas', t: 'Alta de personal en Coursebox', archivo: 'Plantilla_Alta_Capacitacion_ASUR.xlsx → CSV de importación',
     donde: '<a href="#altas">Altas en Coursebox</a>', cuando: 'Cuando una empresa envía su plantilla.',
     pasos: [
@@ -71,6 +71,8 @@ function cuerpo(g) {
 
 // tareas frecuentes por perfil: [texto, enlace, módulo que hay que poder ver]
 const ROL_NOMBRE = { admin: 'Administrador', gerente: 'Gerente', experto: 'Experto', consulta: 'Consulta' };
+const DEST = { cursos: 'Cursos', fichas: 'Fichas técnicas', aprobacion: 'Aprobación', inicio: 'Inicio', personas: 'Personas', correos: 'Correos', altas: 'Altas en Coursebox', config: 'Configuración', grupos: 'Grupos', inscripciones: 'Inscripciones', horas: 'Horas de capacitación' };
+const irA = h => `Ir a ${DEST[h.slice(1).split('/')[0]] || 'la página'}`;
 const TAREAS = {
   experto: [['Registra los cursos nuevos de tus áreas: quedan en Planeados hasta que los crees en Coursebox como borrador.', '#cursos/nuevo', 'cursos'],
     ['Captura la ficha técnica de cada curso (puedes llenarla desde el PDF de Coursebox).', '#fichas', 'fichas'],
@@ -94,7 +96,7 @@ const TAREAS = {
 export default function ayuda(el, admin) {
   const rol = S.me?.rol || 'consulta', gs = GUIAS.filter(g => admin || (!g.admin && rol !== 'consulta' && (!g.mod || puedeVer(g.mod)))), tareas = (TAREAS[rol] || TAREAS.consulta).filter(t => !t[2] || puedeVer(t[2]));
   el.innerHTML = `<div class="page-title"><div><h2>Ayuda</h2><p class="lead">Lo que te toca hacer en el portal y cómo se alimenta. Cada carga de archivo tiene además su instructivo junto al botón.</p></div></div>
-    <section class="panel-s guia-sec"><h2>Lo que te toca como ${esc(ROL_NOMBRE[rol] || rol)}</h2><ol class="guia-pasos">${tareas.map(t => `<li>${t[0]} <a href="${t[1]}">Ir</a></li>`).join('')}</ol></section>
+    <section class="panel-s guia-sec"><h2>Lo que te toca como ${esc(ROL_NOMBRE[rol] || rol)}</h2><ol class="guia-pasos">${tareas.map(t => `<li>${t[0]} <a href="${t[1]}">${irA(t[1])}</a></li>`).join('')}</ol></section>
     ${admin ? `<div class="panel-s"><h2>Resumen</h2><div class="tw"><table class="guia-res"><thead><tr><th>Dato</th><th>Archivo</th><th>Dónde se carga</th><th>Cada cuánto</th></tr></thead><tbody>
       ${GUIAS.map(g => `<tr><td class="first" data-l="Dato"><a href="#ayuda/${g.k}">${esc(g.t)}</a></td><td data-l="Archivo">${esc(g.archivo)}</td><td data-l="Dónde se carga">${g.donde}</td><td data-l="Cada cuánto">${esc(g.cuando)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     ${gs.map(g => `<section class="panel-s guia-sec" id="g-${g.k}"><h2>${esc(g.t)}</h2>${cuerpo(g)}</section>`).join('')}

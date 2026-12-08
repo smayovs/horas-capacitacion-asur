@@ -15,7 +15,7 @@ const VISTAS = { inicio, cursos, aprobacion, fichas, personas, grupos, altas, co
 let sb = null, tab = 'inicio', gateMode = 'login';
 
 // ---------- Horas: la app de Horas va en un iframe y se maneja desde el menú del portal ----------
-const HORAS = [['panorama', 'Panorama'], ['cursos', 'Horas por curso'], ['personas', 'Horas por persona'], ['detalle', 'Detalle'], ['informes', 'Informes'], ['actualizar', 'Subir reporte', 'admin']];
+const HORAS = [['panorama', 'Panorama'], ['cursos', 'Horas por curso'], ['personas', 'Horas por persona'], ['detalle', 'Detalle'], ['informes', 'Informes'], ['actualizar', 'Subir reporte de avance', 'admin']];
 const horasSub = () => { const r = location.hash.slice(1); return r.startsWith('horas/') ? r.slice(6) : 'panorama'; }; // "detalle?q=…"
 function renderHoras(el) {
   el.innerHTML = DEMO
@@ -78,7 +78,8 @@ function renderNav() {
 function menu(abrir) {
   document.body.classList.toggle('menu-on', abrir);
   $('#menuBtn').setAttribute('aria-expanded', abrir); $('#menuBtn').setAttribute('aria-label', abrir ? 'Cerrar menú' : 'Abrir menú');
-  if (abrir) $('#tabs a[aria-current], #tabs a')?.focus();
+  ['main', '.foot', '.demo-bar'].forEach(q => { const e = document.querySelector(q); if (e) e.inert = !!abrir; });
+  if (abrir) ($('#tabs a[aria-current]') || $('#tabs a'))?.focus();
 }
 
 export function go(t) { location.hash = t; }

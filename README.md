@@ -5,7 +5,7 @@ Un solo portal para la capacitación de la Gerencia de Operaciones Lado Aire. Us
 | Módulo | Qué hace |
 |---|---|
 | Inicio | Tablero: avance de inscripciones, flujo de aprobación, cursos con más inscritos, pendientes, inscripciones por mes y actividad reciente. |
-| Cursos | Catálogo con estado en Coursebox, horas, flujo de aprobación y puestos destinatarios. Edición rápida de estado y horas, y cambios en lote. |
+| Cursos | Catálogo con estado en Coursebox, horas, flujo de aprobación y puestos destinatarios. El estado se lee de Coursebox; la duración se edita en la tabla o en el detalle del curso. |
 | Aprobación | Experto envía → Gerente revisa con el checklist (aprueba o devuelve) → Administrador verifica y publica. Registro con búsqueda. |
 | Fichas | Lee el PDF que exporta Coursebox o una ficha ya hecha en Word (.docx) y genera el .docx con el formato oficial (`plantillas/ficha_tecnica.docx`). |
 | Personas | Usuarios de Coursebox con empresa, puesto, avance y cursos pendientes por su puesto. Grupos de personas para filtrar y enviar correos. |
