@@ -1,7 +1,7 @@
 // Portal de Gestión de Capacitación: arranque, acceso, menú por perfil y rutas
 import { $, esc, toast, closeDrawer } from './util.js';
 import { S, DEMO, DOMAIN, MODULOS, ROLES, puedeVer, esAdmin, initSupabase, cargarTodo, store } from './datos.js';
-import inicio from './m-inicio.js';
+import inicio, { sincronizarUsuariosCB } from './m-inicio.js';
 import { cursos, aprobacion, vincularCoursebox } from './m-cursos.js';
 import fichas from './m-fichas.js';
 import personas from './m-personas.js';
@@ -135,7 +135,7 @@ async function afterAuth(session) {
   const { data: p, error } = await sb.from('perfiles').select('*').eq('email', email).maybeSingle();
   if (error || !p) { S.me = null; await sb.auth.signOut(); gateError(error ? esc(error.message) : `<b>Tu correo ${esc(email)} no tiene acceso.</b> Pide a un administrador que te agregue.`); return; }
   S.me = { ...p, areas: p.areas || [], modulos: p.modulos || {} };
-  try { await cargarTodo(); await vincularCoursebox(); }
+  try { await cargarTodo(); await vincularCoursebox(); await sincronizarUsuariosCB(); }
   catch (e) { toast(/gc_|relation|does not exist/i.test(e.message) ? 'Falta ejecutar supabase/portal.sql en Supabase.' : 'No se pudieron cargar los datos: ' + e.message, true); }
   route();
 }

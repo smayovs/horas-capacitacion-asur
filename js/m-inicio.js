@@ -64,7 +64,7 @@ export default function inicio(el) {
       ${esAdmin() ? '<a class="btn ghost-l" href="#config/fuentes">Actualizar datos</a>' : ''}
     </div>
   </section>
-  ${vacio ? `<div class="empty-card"><h3>Aún no hay cursos en el portal</h3><p>${esAdmin() ? 'Empieza cargando la Matriz de Cursos y la lista de usuarios de Coursebox.' : 'Un administrador debe cargar la Matriz de Cursos.'}</p>${esAdmin() ? '<a class="btn" href="#config/fuentes">Ir a Fuentes de datos</a>' : ''}</div>` : ''}
+  ${vacio ? `<div class="empty-card"><h3>Aún no hay cursos en el portal</h3><p>${esAdmin() ? 'Agrega los cursos con Nuevo curso o tráelos de Coursebox con Cursos › Comparar con Coursebox, y sube el reporte de avance en Fuentes de datos.' : 'Un administrador debe dar de alta los cursos.'}</p>${esAdmin() ? '<a class="btn" href="#config/fuentes">Ir a Fuentes de datos</a>' : ''}</div>` : ''}
   <div class="tiles">
     ${tile(fN(cs.length), 'Cursos en Coursebox', `${fN(pub)} públicos · ${fN(res)} restringidos · ${fN(bor)} borrador${nPlan ? ` · ${fN(nPlan)} planeados aparte` : ''}`, '#cursos', 'book')}
     ${tile(fN(pub + res), 'Activos en Coursebox', pct(pub + res, cs.length) + ' del catálogo', '#cursos', 'play')}
@@ -199,4 +199,24 @@ export async function importarUsuarios(file) {
     const { marcarFuente } = await import('./m-config.js'); await marcarFuente('usuarios', file.name);
     toast(`Usuarios importados: ${out.length} (${n} nuevos).`); rerender();
   } catch (e) { console.error(e); toast('No se pudo leer el archivo: ' + e.message, true); }
+}
+
+// lista de usuarios de la consulta diaria de Coursebox → Personas (solo Administrador, al entrar)
+// Agrega a quien falte y actualiza nombre; empresa y puesto vacíos en Coursebox no borran lo capturado en el portal.
+export async function sincronizarUsuariosCB() {
+  const d = S.fotoCB?.datos; if (!esAdmin() || !Array.isArray(d?.usuarios) || !d.usuarios.length) return;
+  const F = S.config.fuentes?.usuarios; if (F?.fecha && d.usuariosConsultado && F.fecha >= d.usuariosConsultado) return;
+  const prev = new Map(S.personas.map(p => [p.id, p])), out = []; let n = 0;
+  for (const u of d.usuarios) {
+    const email = String(u.email || '').trim().toLowerCase(); if (!email) continue;
+    const p0 = prev.get(email);
+    const p = { ...p0, ...personaDesdeFila({ email, nombre: u.nombre || p0?.nombre, apellidos: u.apellidos || p0?.apellidos, empresa: u.empresa || p0?.empresa, puesto: u.puesto || p0?.puesto, grupo: p0?.grupo, area: p0?.area, tia: p0?.tia, origen: p0?.origen || 'Coursebox', alta: p0?.alta }), enCoursebox: true };
+    const igual = p0 && ['nombre', 'apellidos', 'empresa', 'puesto'].every(k => (p0[k] || '') === (p[k] || '')) && p0.enCoursebox;
+    if (!igual) { if (!p0) n++; out.push(p); }
+  }
+  try {
+    if (out.length) { await store.saveMany('gc_personas', out); S.personas = await store.list('gc_personas'); }
+    const { marcarFuente } = await import('./m-config.js'); await marcarFuente('usuarios', 'Consulta automática de Coursebox', 'Coursebox');
+    if (n) toast(`${pl(n, 'persona nueva', 'personas nuevas')} de Coursebox en Personas.`);
+  } catch (e) { console.warn('No se pudo actualizar Personas con Coursebox', e); }
 }

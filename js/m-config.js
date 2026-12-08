@@ -1,14 +1,14 @@
 // Configuración (solo Administrador): fuentes de datos, datos generales, áreas y puestos, fichas, correos, usuarios, permisos y respaldo
 import { guiaHTML } from './guias.js';
 import { $, $$, esc, fN, fDate, toast, dropHTML, dropZone, readText, download, hoy, AREAS_DEF, setAreas, areaNombre, fileToDataURL, col, norm } from './util.js';
-import { S, DEMO, store, general, GENERAL_DEF, indexar, parseReporte } from './datos.js';
-import { rerender, importarMatriz, importarUsuarios } from './m-inicio.js';
+import { S, DEMO, store, general, GENERAL_DEF, prepararReporte, publicarReporte } from './datos.js';
+import { rerender, importarUsuarios } from './m-inicio.js';
 import { DEFAULTS as FICHA_DEF, EXCLUIR_DEF } from './m-fichas.js';
 import { CORREO_DEF, CONTACTOS_DEF, legible } from './m-correos.js';
 import usuarios, { permisosUI } from './m-usuarios.js';
 
 export const SECCIONES = [
-  ['fuentes', 'Fuentes de datos', 'Matriz, usuarios y reporte de Coursebox'],
+  ['fuentes', 'Fuentes de datos', 'Usuarios y avance de Coursebox'],
   ['general', 'General', 'Nombre de la gerencia, plataforma y grupo ASUR'],
   ['catalogo', 'Áreas y grupos de puestos', 'Áreas de los cursos y grupos de puestos a los que van dirigidos'],
   ['fichas', 'Fichas técnicas', 'Valores por defecto y temario'],
@@ -32,28 +32,47 @@ const guardar = async (clave, valor, msg = 'Cambios guardados.') => {
 const head = (t, d, extra = '') => `<div class="sec-head"><div><h2>${t}</h2>${d ? `<p class="lead">${d}</p>` : ''}</div>${extra}</div>`;
 
 // ---------- fuentes de datos ----------
+// La Matriz de Cursos ya no se carga: el catálogo lo lleva el portal (Cursos › Descargar matriz la genera).
 function fuentes(el) {
   const F = S.config.fuentes || {};
   const meta = (k, hay) => F[k] ? `Última carga ${fDate(F[k].fecha)}${F[k].archivo ? ' · ' + esc(F[k].archivo) : ''}${F[k].por ? ' · ' + esc(F[k].por) : ''}` : hay ? 'Cargado; la fecha de la carga no quedó registrada' : 'Sin cargar todavía';
-  el.innerHTML = `${head('Fuentes de datos', 'Cada mañana el portal consulta solo el catálogo de Coursebox; la Matriz, los usuarios y el avance llegan con estos archivos. Vuelve a cargarlos cuando cambien: no se pierde lo que ya capturaste. Todos los instructivos juntos están en <a href="#ayuda">Ayuda</a>.')}
+  const R = S.reporte, nIns = R ? (R.cursos || []).reduce((s, c) => s + (c.filas || []).length, 0) : 0;
+  el.innerHTML = `${head('Fuentes de datos', 'La lista de usuarios y el catálogo se actualizan solos cada mañana desde Coursebox. El avance de los cursos llega con el reporte que subes aquí. El catálogo de cursos lo lleva el portal: la matriz se descarga en <a href="#cursos">Cursos › Descargar matriz</a>. Todos los instructivos juntos están en <a href="#ayuda">Ayuda</a>.')}
     <div class="fuentes">
-      <div class="fuente"><div class="f-top"><h3>Matriz de Cursos</h3><span class="badge ${S.cursos.length ? 'ok' : 'warn'}">${S.cursos.length ? fN(S.cursos.length) + ' cursos' : 'Vacío'}</span></div>
-        <p class="hint">${meta('matriz', S.cursos.length)}</p>
-        ${dropHTML('Matriz de Cursos (.xlsx)', 'Estado, tipo, duración y puestos a los que va dirigido cada curso. Conserva el flujo de aprobación y las notas de cada curso.', '.xlsx,.xls')}${guiaHTML('matriz')}</div>
+      <div class="fuente"><div class="f-top"><h3>Avance de los cursos</h3><span class="badge ${R ? 'ok' : 'warn'}">${R ? fN((R.cursos || []).length) + ' cursos' : 'Sin publicar'}</span></div>
+        <p class="hint">${R ? `Datos al ${fDate(R.fecha || R.generado)}${R.reporte ? ' · ' + esc(R.reporte) : ''} · ${fN(nIns)} inscripciones` : 'Aún no hay reporte'}</p>
+        ${dropHTML('Reporte de avance de Coursebox (.csv)', 'El reporte “all-courses” de Coursebox. Inscritos, avance, terminados y horas de todo el portal salen de aquí.', '.csv')}
+        <div id="rep-prev" role="status" aria-live="polite"></div>
+        <p class="hint">También se puede subir en <a href="#horas/actualizar">Horas › Actualizar</a>; es el mismo reporte.</p>${guiaHTML('reporte')}</div>
       <div class="fuente"><div class="f-top"><h3>Usuarios de Coursebox</h3><span class="badge ${S.personas.length ? 'ok' : 'warn'}">${S.personas.length ? fN(S.personas.length) + ' personas' : 'Vacío'}</span></div>
         <p class="hint">${meta('usuarios', S.personas.length)}</p>
+        <p class="msg">Se actualiza automáticamente cada mañana desde Coursebox. Sube la lista aquí solo si falta alguien o la actualización automática no funcionó.</p>
         ${dropHTML('Lista de usuarios de Coursebox (.csv)', 'Firstname, Lastname, Email, Empresa o Dependencia, Puesto. Si vienen vacíos, se conservan empresa y puesto ya capturados.', '.csv')}${guiaHTML('usuarios')}</div>
-      <div class="fuente"><div class="f-top"><h3>Avance de los cursos</h3><span class="badge ${S.reporte ? 'ok' : 'warn'}">${S.reporte ? fN((S.reporte.cursos || []).length) + ' cursos' : 'Sin publicar'}</span></div>
-        <p class="hint">${S.reporte ? 'Datos al ' + fDate(S.reporte.fecha || S.reporte.generado) : 'Aún no hay reporte'}</p>
-        ${DEMO ? dropHTML('Reporte de avance de Coursebox (.csv)', 'El reporte “all-courses”. Solo en demostración: en el portal real lo publica Horas.', '.csv') : `<p class="msg">Lo publica el módulo de Horas: ve a <a href="#horas">Horas</a> → Actualizar y sube el reporte de Coursebox. Inscritos y avance de todo el portal salen de ahí.</p>`}${guiaHTML('reporte')}</div>
     </div>`;
   const d = el.querySelectorAll('.drop');
-  dropZone(d[0], '.xlsx', fs => importarMatriz(fs[0]));
+  dropZone(d[0], '.csv', fs => revisarReporte(fs[0], $('#rep-prev', el)));
   dropZone(d[1], '.csv', fs => importarUsuarios(fs[0]));
-  if (DEMO) dropZone(d[2], '.csv', async fs => { try { const r = parseReporte(await readText(fs[0])); r.reporte = fs[0].name; const m = /(\d{4}-\d{2}-\d{2})/.exec(fs[0].name); r.fecha = m ? m[1] : r.generado.slice(0, 10); await store.setReporteDemo(r); S.reporte = r; indexar(); toast('Reporte cargado: ' + r.cursos.length + ' bloques.'); rerender(); } catch (e) { toast(e.message, true); } });
 }
-export async function marcarFuente(k, archivo) {
-  const F = { ...(S.config.fuentes || {}), [k]: { fecha: new Date().toISOString(), archivo, por: S.me?.nombre || S.me?.email || '' } };
+// lee el reporte, muestra qué trae y lo publica al confirmar
+async function revisarReporte(f, out) {
+  let P; try { P = prepararReporte(await readText(f), f.name); } catch (e) { out.innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; return; }
+  const r = P.resumen, sd = r.sinDuracion;
+  out.innerHTML = `<div class="msg"><p style="margin:0"><b>${esc(f.name)}</b> · datos al ${fDate(P.datos.fecha)}</p>
+      <ul class="list-plain" style="margin:8px 0">
+        <li>${fN(r.cursos)} cursos y ${fN(r.inscripciones)} inscripciones${r.nuevos ? ` · ${fN(r.nuevos)} ${r.nuevos === 1 ? 'curso nuevo' : 'cursos nuevos'}` : ''}</li>
+        ${r.conservados ? `<li>${fN(r.conservados)} ${r.conservados === 1 ? 'curso del reporte anterior no viene en este archivo y se conserva' : 'cursos del reporte anterior no vienen en este archivo y se conservan'}</li>` : ''}
+        ${sd.length ? `<li><b>${fN(sd.length)} sin duración:</b> sus horas contarán como cero hasta que la captures en <a href="#horas/actualizar">Horas › Actualizar</a> o en el curso. <small class="muted">${esc(sd.slice(0, 6).join(' · '))}${sd.length > 6 ? '…' : ''}</small></li>` : ''}
+      </ul>
+      <div class="actions" style="margin:0"><button class="btn" id="rep-pub">Publicar avance</button><button class="btn ghost" id="rep-no">Cancelar</button></div></div>`;
+  out.querySelector('#rep-no').onclick = () => { out.innerHTML = ''; };
+  out.querySelector('#rep-pub').onclick = async e => {
+    e.target.disabled = true; e.target.textContent = 'Publicando…';
+    try { await publicarReporte(P.datos); await marcarFuente('reporte', f.name); toast(`Avance publicado: datos al ${fDate(P.datos.fecha)}. Todo el portal y Horas ya lo ven.`); rerender(); }
+    catch (x) { out.insertAdjacentHTML('beforeend', `<p class="msg bad">No se pudo publicar: ${esc(x.message)}</p>`); e.target.disabled = false; e.target.textContent = 'Publicar avance'; }
+  };
+}
+export async function marcarFuente(k, archivo, por) {
+  const F = { ...(S.config.fuentes || {}), [k]: { fecha: new Date().toISOString(), archivo, por: por || S.me?.nombre || S.me?.email || '' } };
   try { await store.setConfig('fuentes', F); } catch { }
 }
 
@@ -79,7 +98,7 @@ function catalogo(el) {
   el.innerHTML = `${head('Áreas de los cursos', 'El área se toma del código del curso (CUN-<b>OPS</b>-1). El área responsable aparece en la ficha técnica.')}
     <div class="tw"><table class="edit-t"><thead><tr><th>Código</th><th>Nombre</th><th>Área responsable (ficha técnica)</th><th class="num">Cursos</th><th></th></tr></thead><tbody id="ta"></tbody></table></div>
     <div class="actions"><button class="btn secondary s" id="add-a">Agregar área</button><button class="btn" id="save-a">Guardar áreas</button></div>
-    <div class="sec">${head('Grupos de puestos destinatarios', 'Son las columnas de la Matriz de Cursos: cada grupo reúne puestos. Aquí eliges a quién puede ir dirigido un curso. Al volver a cargar la Matriz se actualizan sus grupos y puestos; los que agregues aquí se conservan.', '<button class="btn secondary" id="add-g">Agregar grupo de puestos</button>')}
+    <div class="sec">${head('Grupos de puestos destinatarios', 'Son las columnas de la Matriz de Cursos que genera el portal: cada grupo reúne puestos. Aquí eliges a quién puede ir dirigido un curso.', '<button class="btn secondary" id="add-g">Agregar grupo de puestos</button>')}
       <div id="tg" class="grp-cards"></div>
       <div class="actions"><button class="btn" id="save-p">Guardar puestos</button></div></div>`;
   const drawA = () => { $('#ta', el).innerHTML = areas.map((a, i) => `<tr data-i="${i}"><td><input data-f="codigo" value="${esc(a.codigo)}" size="6" maxlength="6" aria-label="Código"></td><td><input data-f="nombre" value="${esc(a.nombre)}" aria-label="Nombre"></td><td><input data-f="responsable" value="${esc(a.responsable || '')}" placeholder="Sin capturar" aria-label="Área responsable de ${esc(a.codigo || 'esta área')}"></td><td class="num">${fN(enUso(a.codigo))}</td><td><button class="linkbtn" data-del-a="${i}" aria-label="Quitar ${esc(a.codigo)}" ${enUso(a.codigo) ? 'disabled title="Tiene cursos"' : ''}>Quitar</button></td></tr>`).join(''); };

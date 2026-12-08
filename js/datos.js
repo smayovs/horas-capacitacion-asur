@@ -210,36 +210,73 @@ export function resumenCurso(c) {
   return { inscritos: f.length, terminados: t, progreso: p, sin: f.length - t - p, filas: f };
 }
 
-// parser del reporte all-courses (copiado de Horas para el modo demostración)
+// parser del reporte all-courses: mismo formato que guarda Horas (id, módulos, exámenes y filas), para publicarlo desde el portal
 function pct(x) { x = String(x || '').replace('%', '').replace(/ /g, '').trim(); const n = parseFloat(x.replace(',', '.')); return isNaN(n) ? null : n / 100; }
-function insISO(s) { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec((s || '').trim()); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; const d = new Date(s); return isNaN(d) ? '' : d.toISOString().slice(0, 10); }
+function insISO(s) { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec((s || '').trim()); if (!m) return ''; const p = n => String(n).padStart(2, '0'); return `${m[3]}-${p(m[2])}-${p(m[1])}T${p(m[4] || 0)}:${m[5] || '00'}`; }
+// el id de cada curso se calcula igual que en Horas para que las duraciones capturadas allá se conserven
+function hid(s) { s = s.trim().toLowerCase(); let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a ^= c; a = Math.imul(a, 16777619); b = Math.imul(b, 33) ^ c; } return 'c' + (a >>> 0).toString(36) + (b >>> 0).toString(36) + s.length.toString(36); }
+function parseCursoRep(rows) {
+  const meta = {}; let hi = -1;
+  for (let i = 0; i < rows.length; i++) { const k = (rows[i][0] || '').trim().toLowerCase(), c = rows[i].map(x => x.trim());
+    if (c.includes('Enrolled by Channels') || (c.includes('Result') && (c.includes('Completion') || c.includes('Grade')))) { hi = i; break; }
+    meta[k] = (rows[i][1] || '').trim(); }
+  const nombre = meta['learning name']; if (!nombre) throw new Error('Un bloque del reporte no trae el nombre del curso.');
+  if (hi < 0) throw new Error(`No se encontró el encabezado de columnas del curso “${nombre}”.`);
+  const h = rows[hi].map(c => c.trim()), ix = (n, d) => { const j = h.indexOf(n); return j < 0 ? d : j; };
+  const iCh = ix('Enrolled by Channels', 4), iE = ix('Enrolled at', 6), iR = ix('Result', 7), iC = h.indexOf('Completion'), iG = h.indexOf('Grade'), iFin = h.indexOf('Course completion date');
+  const qStart = []; h.forEach((x, j) => { if (/^Quiz \d+\s*:/i.test(x)) qStart.push(j); });
+  const first = Math.max(iC, iG, iR) + 1, modEnd = qStart.length ? qStart[0] : (iFin > 0 ? iFin : h.length);
+  const modIdx = []; for (let j = first; j < modEnd; j++) if (h[j]) modIdx.push(j);
+  const quizzes = qStart.map((s, k) => { const end = k + 1 < qStart.length ? qStart[k + 1] : (iFin > 0 ? iFin : h.length), f = n => { for (let j = s + 1; j < end; j++) if (h[j] === n) return j; return -1; };
+    const ans = []; let iRes = -1; for (let j = s + 1; j < end; j++) { if (/^Answer \d+/i.test(h[j])) ans.push(j); if (h[j] === 'Result') iRes = j; }
+    return { titulo: h[s].replace(/^Quiz (\d+)\s*:\s*/i, 'Examen $1: '), s, t: f('Attempts'), res: iRes, ans }; });
+  const cm = v => /^complete/i.test((v || '').trim()) ? 'C' : /^incomplete/i.test((v || '').trim()) ? 'I' : '-';
+  const ca = v => { v = (v || '').trim().toLowerCase(); return !v ? '-' : v === 'correct' ? 'C' : 'I'; };
+  const filas = [], vistos = new Set();
+  for (let i = hi + 1; i < rows.length; i++) { const r = rows[i], n = (r[1] || '').trim(), e = (r[3] || '').trim(); if (!n) continue;
+    const key = (e || n).toLowerCase(); if (vistos.has(key)) continue; vistos.add(key);
+    const res = (r[iR] || '').trim(), m = modIdx.map(j => cm(r[j])).join('');
+    let p = iC >= 0 ? pct(r[iC]) : null;
+    if (p == null) { const tot = m.replace(/-/g, '').length; p = tot ? (m.split('C').length - 1) / tot : 0; } // cursos calificados por "Grade": avance por módulos
+    if (res === 'completed') p = 1;
+    const x = { n, e, r: res, p: Math.max(0, Math.min(1, p)), i: insISO(r[iE]) };
+    const ch = (r[iCh] || '').trim(); if (ch) x.ch = ch;
+    if (iG >= 0) { const g = pct(r[iG]); if (g != null) x.g = g; }
+    if (modIdx.length) x.m = m;
+    if (iFin >= 0) { const d = insISO(r[iFin]); if (d) x.fin = d; }
+    if (quizzes.length) x.z = quizzes.map(q => { const t = parseInt(r[q.t], 10), v = (r[q.res] || '').trim().toLowerCase();
+      return [t > 0 ? pct(r[q.s]) : null, isNaN(t) ? 0 : t, /^no/.test(v) ? 0 : /^s[ií]/.test(v) ? 1 : null, q.ans.map(j => ca(r[j])).join('')]; });
+    filas.push(x); }
+  return { id: hid(nombre), nombre, metodo: meta['grading method'] || '', minimo: meta['pass grade'] || '', creador: meta['creator'] || '',
+    modulos: modIdx.map(j => h[j]), quizzes: quizzes.map(q => ({ titulo: q.titulo, preguntas: q.ans.length })), filas };
+}
 export function parseReporte(text) {
   const rows = parseCSV(text), starts = [];
   rows.forEach((r, i) => { if (/^learning name$/i.test((r[0] || '').trim())) starts.push(i); });
   if (!starts.length) throw new Error('No parece un reporte de Coursebox: no se encontró ninguna fila “Learning Name”.');
-  const cursos = starts.map((s, k) => {
-    const blk = rows.slice(s, k + 1 < starts.length ? starts[k + 1] : rows.length), meta = {}; let hi = -1;
-    for (let i = 0; i < blk.length; i++) { const c = blk[i].map(x => x.trim()); if (c.includes('Enrolled by Channels') || (c.includes('Result') && (c.includes('Completion') || c.includes('Grade')))) { hi = i; break; } meta[(blk[i][0] || '').trim().toLowerCase()] = (blk[i][1] || '').trim(); }
-    const h = hi >= 0 ? blk[hi].map(c => c.trim()) : [], ix = (n, d) => { const j = h.indexOf(n); return j < 0 ? d : j; };
-    const iCh = ix('Enrolled by Channels', 4), iE = ix('Enrolled at', 6), iR = ix('Result', 7), iC = h.indexOf('Completion'), iFin = h.indexOf('Course completion date');
-    const filas = [], vistos = new Set();
-    for (let i = hi + 1; hi >= 0 && i < blk.length; i++) {
-      const r = blk[i], n = (r[1] || '').trim(), e = (r[3] || '').trim(); if (!n) continue;
-      const key = (e || n).toLowerCase(); if (vistos.has(key)) continue; vistos.add(key);
-      const res = (r[iR] || '').trim(); let p = iC >= 0 ? pct(r[iC]) : null;
-      if (p == null) { // cursos calificados por "Grade": avance por módulos completados
-        const iG = h.indexOf('Grade'), first = Math.max(iC, iG, iR) + 1, qz = h.findIndex((x, j) => j >= first && /^Quiz \d+\s*:/i.test(x)), end = qz > 0 ? qz : iFin > 0 ? iFin : h.length;
-        let tot = 0, ok = 0; for (let j = first; j < end; j++) { if (!h[j]) continue; const v = (r[j] || '').trim(); if (/^complete/i.test(v)) { tot++; ok++; } else if (/^incomplete/i.test(v)) tot++; }
-        p = tot ? ok / tot : 0;
-      }
-      if (res === 'completed') p = 1;
-      const x = { n, e, r: res, p: Math.max(0, Math.min(1, p)), i: insISO(r[iE]) }; const ch = (r[iCh] || '').trim(); if (ch) x.ch = ch;
-      if (iFin >= 0) { const d = insISO(r[iFin]); if (d) x.fin = d; }
-      filas.push(x);
-    }
-    return { nombre: meta['learning name'], filas };
-  });
-  return { generado: new Date().toISOString(), cursos };
+  return { generado: new Date().toISOString(), cursos: starts.map((s, k) => parseCursoRep(rows.slice(s, k + 1 < starts.length ? starts[k + 1] : rows.length))) };
+}
+
+// prepara el reporte para publicarlo como lo hace Horas › Actualizar:
+// conserva la duración ya capturada de cada curso (si no hay, usa la del catálogo del portal) y los cursos que ya no vienen en el archivo
+export function prepararReporte(text, archivo) {
+  const nuevo = parseReporte(text), prev = new Map((S.reporte?.cursos || []).map(c => [c.id, c]));
+  const porCod = new Map(S.cursos.filter(c => c.codigo).map(c => [c.codigo.toUpperCase(), c])), porNom = new Map(S.cursos.map(c => [norm(c.nombre), c]));
+  const delCatalogo = n => { const sp = splitCodigo(n); const c = (sp.codigo && !/-X+$/.test(sp.codigo) && porCod.get(sp.codigo.toUpperCase())) || porNom.get(norm(sp.nombre)) || porNom.get(norm(n)); return c?.duracion ?? ''; };
+  const cursos = nuevo.cursos.map(c => { const ex = prev.get(c.id); const d = ex && ex.duracion !== '' && ex.duracion != null ? ex.duracion : delCatalogo(c.nombre); return { ...c, duracion: d === '' || d == null ? '' : +d, nuevo: !ex }; });
+  const ids = new Set(cursos.map(c => c.id)), quedan = (S.reporte?.cursos || []).filter(c => !ids.has(c.id));
+  const m = /(\d{4}-\d{2}-\d{2})/.exec(archivo || '');
+  const datos = { generado: nuevo.generado, fecha: m ? m[1] : nuevo.generado.slice(0, 10), reporte: archivo || 'reporte de Coursebox', cursos: [...cursos.map(({ nuevo: _n, ...c }) => c), ...quedan] };
+  return { datos, resumen: { cursos: cursos.length, nuevos: cursos.filter(c => c.nuevo).length, sinDuracion: cursos.filter(c => c.duracion === '').map(c => c.nombre), inscripciones: cursos.reduce((s, c) => s + c.filas.length, 0), conservados: quedan.length } };
+}
+// publica el reporte para todo el portal (misma tabla que Horas › Actualizar › Publicar)
+export async function publicarReporte(datos) {
+  if (DEMO) { await store.setReporteDemo(datos); }
+  else {
+    const { error } = await sb.from('reporte').upsert({ id: 1, datos, generado: datos.generado, actualizado: new Date().toISOString(), actualizado_por: S.me.email });
+    if (error) throw error;
+  }
+  S.reporte = datos; indexar();
 }
 
 // ---------- personas ----------

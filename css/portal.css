@@ -545,8 +545,9 @@ body:not(.locked) .side{display:flex}
 .toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px}
 .toast button{border:0;background:transparent;color:#fff;font:700 .9375rem/1.2 var(--body);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 4px;min-height:32px}
 
-/* F26: medida de lectura de los textos de introducción */
-.page-title .lead,.sec-head .lead,.lead{max-width:68ch}
+/* Los textos de introducción e instructivos ocupan todo el ancho disponible: no se cortan a medio renglón */
+.page-title .lead,.sec-head .lead,.lead,.hero p,.vista-cur .hint,.guia-pasos,.guia-ojo{max-width:none}
+.page-title>div:first-child{flex:1 1 auto;min-width:0}
 
 /* F6: secciones de Horas visibles cuando el menú lateral está comprimido */
 .horas-sub{display:none}

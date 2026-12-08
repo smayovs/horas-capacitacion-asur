@@ -80,6 +80,8 @@ function sacarToken(d: any): string | null {
 }
 
 let tokenEnMemoria: string | null = null, usuarioEnMemoria: string | null = null, camposLogin: unknown = null;
+// cuenta dueña del token en memoria: si cambian los secrets, el token anterior ya no se usa
+let correoEnMemoria: string | null = null;
 // id del usuario de la integración en la respuesta del login
 // deno-lint-ignore no-explicit-any
 function sacarUsuario(d: any): string | null {
@@ -89,6 +91,7 @@ function sacarUsuario(d: any): string | null {
 }
 
 async function obtenerToken(base: string, email: string, password: string, renovar = false) {
+  if (correoEnMemoria !== email) { tokenEnMemoria = null; usuarioEnMemoria = null; }
   if (tokenEnMemoria && !renovar) return { token: tokenEnMemoria };
   const r = await fetch(new URL('/auth/login', base), {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -96,10 +99,20 @@ async function obtenerToken(base: string, email: string, password: string, renov
   });
   const cuerpo = await leer(r);
   const token = r.ok ? sacarToken(cuerpo) : null;
-  tokenEnMemoria = token; if (r.ok) { usuarioEnMemoria = sacarUsuario(cuerpo); camposLogin = cuerpo && typeof cuerpo === 'object' ? Object.keys(cuerpo) : typeof cuerpo; }
+  tokenEnMemoria = token; correoEnMemoria = email; if (r.ok) { usuarioEnMemoria = sacarUsuario(cuerpo); camposLogin = cuerpo && typeof cuerpo === 'object' ? Object.keys(cuerpo) : typeof cuerpo; }
   // Si no se encuentra el token, devuelve solo los NOMBRES de los campos para ajustar sacarToken, sin valores.
   const campos = cuerpo && typeof cuerpo === 'object' ? Object.keys(cuerpo) : typeof cuerpo;
   return { token, status: r.status, campos, respuesta: r.ok ? undefined : recortar(cuerpo) };
+}
+// por qué no se pudo entrar: distingue contraseña rechazada, demasiados intentos y Coursebox caído
+// deno-lint-ignore no-explicit-any
+function errorLogin(t: any) {
+  const s = t?.status as number | undefined, c = t?.respuesta;
+  const det = String(typeof c === 'string' ? c : c?.message ?? c?.error?.message ?? c?.error ?? '').slice(0, 160);
+  if (s === 429) return 'Coursebox bloqueó el inicio de sesión de la integración por demasiados intentos (429). Espera unos minutos y vuelve a intentar.';
+  if (s && s >= 500) return `Coursebox no respondió al iniciar sesión (error ${s}). Intenta más tarde.`;
+  if (s && s < 400) return `Coursebox respondió al inicio de sesión pero sin token (campos: ${Array.isArray(t?.campos) ? t.campos.join(', ') : '—'}).`;
+  return `Coursebox no aceptó el correo o la contraseña de la integración (respuesta ${s ?? '—'}${det ? ': ' + det : ''}). Si cambiaste la contraseña de esa cuenta en Coursebox, actualiza el secret COURSEBOX_PASSWORD en Supabase › Edge Functions › Secrets.`;
 }
 
 // si Coursebox responde 429 (demasiadas solicitudes), espera y reintenta hasta dos veces
@@ -167,7 +180,7 @@ async function catalogoDatos(base: string, email?: string, password?: string, cl
     let token = clave ?? '';
     if (email && password) {
       const t = await obtenerToken(base, email, password);
-      if (!t.token) return { ok: false, paso: 'login', status: t.status, error: 'Coursebox no aceptó el correo o la contraseña' };
+      if (!t.token) return { ok: false, paso: 'login', status: t.status, error: errorLogin(t) };
       token = t.token;
     }
     const pruebas: unknown[] = [];
@@ -231,7 +244,7 @@ async function catalogoDatos(base: string, email?: string, password?: string, cl
 async function cuentaPropia(req: Request, base: string, email: string, password: string, paso: string, attrs: unknown) {
   try {
     const t = await obtenerToken(base, email, password, true);
-    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: errorLogin(t) });
     let uid = usuarioEnMemoria;
     if (!uid) { // respaldo: buscar la cuenta propia entre los inscritos de los cursos
       const cat = await catalogoDatos(base, email, password);
@@ -314,6 +327,14 @@ async function indiceUsuarios(base: string, email: string, password: string): Pr
   return idx;
 }
 
+// usuario de Coursebox → lo que necesita Personas (sin ids ni datos de la cuenta)
+// deno-lint-ignore no-explicit-any
+const usuarioCompacto = (u: any) => {
+  const cf = (n: string) => String((Array.isArray(u.customFields) ? u.customFields : []).find((f: any) => String(f?.fieldName || '').trim().toLowerCase() === n)?.fieldValue ?? '').trim();
+  let nombre = String(u.firstName ?? u.firstname ?? u.first_name ?? '').trim(), apellidos = String(u.lastName ?? u.lastname ?? u.last_name ?? '').trim();
+  if (!nombre && !apellidos) { const p = String(u.name ?? u.fullName ?? '').trim().split(/\s+/); nombre = p.shift() || ''; apellidos = p.join(' '); }
+  return { email: String(u.email).toLowerCase(), nombre, apellidos, empresa: cf('empresa o dependencia'), puesto: cf('puesto') };
+};
 // deno-lint-ignore no-explicit-any
 const soloCampos = (cf: any) => (Array.isArray(cf) ? cf : []).map((f: any) => ({ fieldName: f?.fieldName, fieldValue: f?.fieldValue }));
 
@@ -326,7 +347,7 @@ async function editarUsuario(req: Request, base: string, email: string, password
   if (!soloLeer && !Object.keys(nuevos).length) return json(req, { error: 'Indica empresa o puesto' }, 400);
   try {
     const t = await obtenerToken(base, email, password, true);
-    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: errorLogin(t) });
     const cat = await catalogoDatos(base, email, password);
     // deno-lint-ignore no-explicit-any
     const cursos = (cat as any).cursos || [];
@@ -368,7 +389,7 @@ async function usuariosLote(req: Request, base: string, email: string, password:
   if (!cambios.length) return json(req, { error: 'No hay correos válidos' }, 400);
   try {
     const t = await obtenerToken(base, email, password, true);
-    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: errorLogin(t) });
     const idx = await indiceUsuarios(base, email, password);
     // deno-lint-ignore no-explicit-any
     const valor = (u: any, k: string) => (Array.isArray(u?.customFields) ? u.customFields : []).find((f: any) => f?.fieldId === CAMPOS_CB[k].fieldId)?.fieldValue ?? '';
@@ -408,7 +429,7 @@ const esGrupo = (c: any) => c && !c.isMain && !c.courseId && !c.activityId && St
 // soloId: lee los miembros únicamente de ese canal (para cambiar uno sin pedir los 20 a Coursebox)
 async function canalesDatos(base: string, email?: string, password?: string, clave?: string, soloId?: string) {
   let token = clave ?? '';
-  if (email && password) { const t = await obtenerToken(base, email, password); if (!t.token) return { ok: false, error: 'Coursebox no aceptó el correo o la contraseña' }; token = t.token; }
+  if (email && password) { const t = await obtenerToken(base, email, password); if (!t.token) return { ok: false, error: errorLogin(t) }; token = t.token; }
   const ruta = '/api/Channels/find_channels?pageOptions=' + encodeURIComponent(JSON.stringify({ isAdmin: true, all: true }));
   let r = await getCoursebox(base, ruta, token);
   if (r.status === 401 && email && password) { const t = await obtenerToken(base, email, password, true); if (t.token) { token = t.token; r = await getCoursebox(base, ruta, token); } }
@@ -502,7 +523,7 @@ async function inscripcion(req: Request, base: string, email: string, password: 
   if (alta.length + baja.length > MAX_INSC) return json(req, { error: `Máximo ${MAX_INSC} personas por llamada` }, 400);
   try {
     const t = await obtenerToken(base, email, password, true);
-    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: errorLogin(t) });
     const c = await getCoursebox(base, '/api/Courses/findCourse?id=' + encodeURIComponent(curso), tokenEnMemoria!);
     // deno-lint-ignore no-explicit-any
     const cc: any = (c.cuerpo as any)?.course ?? (c.cuerpo as any)?.data ?? c.cuerpo;
@@ -547,10 +568,15 @@ async function cursoEditar(req: Request, base: string, email: string, password: 
   // quita lo que pueda ejecutar código: el texto viene del portal, pero se publica a todos los participantes
   const limpio = (h: string) => h.replace(/<\s*(script|style|iframe|object|embed)[\s\S]*?<\s*\/\s*\1\s*>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/javascript:/gi, '');
   try {
-    const t = await obtenerToken(base, email, password, true);
-    if (!t.token) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    let t = await obtenerToken(base, email, password);
+    if (!t.token) return json(req, { ok: false, paso: 'login', error: errorLogin(t) });
     const ruta = '/api/Courses/findCourse?id=' + encodeURIComponent(curso);
-    const a = await getCoursebox(base, ruta, tokenEnMemoria!);
+    let a = await getCoursebox(base, ruta, tokenEnMemoria!);
+    if (a.status === 401) { // token vencido: entra de nuevo una sola vez
+      t = await obtenerToken(base, email, password, true);
+      if (!t.token) return json(req, { ok: false, paso: 'login', error: errorLogin(t) });
+      a = await getCoursebox(base, ruta, tokenEnMemoria!);
+    }
     // deno-lint-ignore no-explicit-any
     const c: any = (a.cuerpo as any)?.course ?? (a.cuerpo as any)?.data ?? a.cuerpo;
     if (a.status >= 400 || !c?.id) return json(req, { ok: false, error: 'Ese curso no existe en Coursebox' });
@@ -597,16 +623,25 @@ async function fotoDiaria(req: Request, base: string, email?: string, password?:
   // deno-lint-ignore no-explicit-any
   let k: any;
   try { k = await canalesDatos(base, email, password, clave); } catch (e) { k = { ok: false, error: (e as Error).message }; }
+  // lista de usuarios (nombre, correo, empresa y puesto) para que el portal mantenga Personas al día sin subir el CSV
+  // deno-lint-ignore no-explicit-any
+  let us: any = null, errUs: string | null = null;
+  if (email && password) {
+    try { const idx = await indiceUsuarios(base, email, password); if (idx.size) us = [...idx.values()].map(usuarioCompacto); else errUs = 'Coursebox no devolvió usuarios'; }
+    catch (e) { errUs = (e as Error).message; }
+  }
   // deno-lint-ignore no-explicit-any
   const prev: any = (await admin.from('gc_cb_foto').select('datos').eq('id', 1).maybeSingle()).data?.datos || {};
+  const usuarios = us ? { usuarios: us, usuariosConsultado: ahora, usuariosError: null }
+    : { usuarios: prev.usuarios, usuariosConsultado: prev.usuariosConsultado, usuariosError: errUs ? errUs.slice(0, 300) : prev.usuariosError ?? null };
   const canales = k.ok ? { canales: k.canales, canalesConsultado: k.consultado, canalesError: null }
     : { canales: prev.canales, canalesConsultado: prev.canalesConsultado, canalesError: String(k.error || 'Error desconocido').slice(0, 300) };
   // si falla, se conserva la última foto buena y solo se anota el error
-  const fila = d.ok ? { id: 1, datos: { ...d, pruebas: undefined, ...canales }, consultado: d.consultado, intento: ahora, error: null }
-    : { id: 1, datos: { ...prev, ...canales }, intento: ahora, error: String(d.error || 'Error desconocido').slice(0, 300) };
+  const fila = d.ok ? { id: 1, datos: { ...d, pruebas: undefined, ...canales, ...usuarios }, consultado: d.consultado, intento: ahora, error: null }
+    : { id: 1, datos: { ...prev, ...canales, ...usuarios }, intento: ahora, error: String(d.error || 'Error desconocido').slice(0, 300) };
   const { error } = await admin.from('gc_cb_foto').upsert(fila);
   if (error) return json(req, { ok: false, error: 'No se pudo guardar la foto: ' + error.message }, 500);
-  return json(req, { ok: !!d.ok, total: d.total ?? null, canales: k.ok ? k.canales.length : null, error: d.ok ? undefined : fila.error, errorCanales: k.ok ? undefined : canales.canalesError });
+  return json(req, { ok: !!d.ok, total: d.total ?? null, canales: k.ok ? k.canales.length : null, usuarios: us ? us.length : null, errorUsuarios: errUs ?? undefined, error: d.ok ? undefined : fila.error, errorCanales: k.ok ? undefined : canales.canalesError });
 }
 
 // ---------- detalle de un curso para la ficha técnica (sin datos personales) ----------
@@ -638,11 +673,13 @@ async function detalleCurso(req: Request, base: string, id: string, email?: stri
   if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return json(req, { error: 'id de curso no válido' }, 400);
   try {
     let token = clave ?? '';
+    // deno-lint-ignore no-explicit-any
+    let ult: any = null;
     const entrar = async (renovar = false) => {
       if (!(email && password)) return !!token;
-      const t = await obtenerToken(base, email, password, renovar); if (t.token) token = t.token; return !!t.token;
+      const t = await obtenerToken(base, email, password, renovar); ult = t; if (t.token) token = t.token; return !!t.token;
     };
-    if (!(await entrar())) return json(req, { ok: false, paso: 'login', error: 'Coursebox no aceptó el correo o la contraseña' });
+    if (!(await entrar())) return json(req, { ok: false, paso: 'login', error: errorLogin(ult) });
     const ruta = '/api/Courses/findCourse?id=' + encodeURIComponent(id);
     let r = await getCoursebox(base, ruta, token);
     if (r.status === 401 && (await entrar(true))) r = await getCoursebox(base, ruta, token);
@@ -733,7 +770,7 @@ Deno.serve(async (req) => {
     if (email && password) {
       const t = await obtenerToken(base, email, password);
       if (!t.token) return json(req, { ok: false, paso: 'login', status: t.status, campos_respuesta: t.campos, respuesta: t.respuesta,
-        error: t.status && t.status >= 400 ? 'Coursebox no aceptó el correo o la contraseña' : 'Coursebox respondió al login, pero no se encontró el token en la respuesta' });
+        error: errorLogin(t) });
       token = t.token;
     } else { modo = 'api-key'; token = clave!; }
 
